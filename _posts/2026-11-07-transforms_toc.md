@@ -7,7 +7,7 @@ description: "A series about popular affine transform types: affine matrices, VQ
 ---
 Affine transforms are common in video games and other realtime applications. They can represent object rotations, translations, scale, and shear. These can also be mixed and combined in various ways (e.g. in a hierarchy of transforms). There are multiple ways to represent them and each format has its own strengths and drawbacks.
 
-My library [Realtime Math (RTM)](https://github.com/nfrechette/rtm) implements most of these types. In this series, I'll cover the popular formats and how they work.
+My library [Realtime Math (RTM)](https://github.com/nfrechette/rtm) implements most of these types. In this series, I will cover the popular formats and how they work.
 
 Each post uses the conventions of RTM. Vectors are row vectors, and they multiply on the left of matrices: `p' = p * M`. Thus a product `A * B` applies `A` first, then `B`. The type names read from right to left in the order of operations. For example, a VQS applies the scale (S) first, then the rotation (Q), then the translation (V). I kept the mathematical convention for the type names, because it makes them easier to search for. The RTM documentation explains [the reason for its convention](https://github.com/nfrechette/rtm/blob/develop/docs/api_conventions.md#matrix-multiplication-ordering).
 
@@ -21,16 +21,16 @@ In the types below, the letters have the following meaning:
 
 **Links will be added here once the posts are published.**
 
-* [Affine Matrices]({% post_url 2026-11-08-transforms_matrix %}): 4x4 (or sometimes 3x4) matrices, the tried and true classic. Heavily used in rendering and 3D authoring software (e.g. Maya, Blender).
+* [Affine Matrices]({% post_url 2026-11-08-transforms_matrix %}): 4x4 (or sometimes 3x4) matrices, the standard choice. Heavily used in rendering and 3D authoring software (e.g. Maya, Blender).
 * [VQ and VQS]({% post_url 2026-11-14-transforms_vq_vqs %}): a rotation and a translation, without and with a uniform scale. Also called a TRS (translation-rotation-scale) or SQT (scale-quaternion-translation) transform.
 * [VQV]({% post_url 2026-11-21-transforms_vqv %}): a rotation and a translation with a non-uniform scale (a scale per axis).
 * [VQM]({% post_url 2026-11-28-transforms_vqm %}): an affine transformation with non-uniform scale and shear.
 * VQQV: an affine transformation with non-uniform scale and shear. Unlike VQM which represents scale and shear as a 3x3 matrix, here it is represented as a scale and orientation.
 
-Note that the list isn't exhaustive. Some notable alternatives that I do not plan to cover at this time:
+Note that the list is not exhaustive. Some notable alternatives that I do not plan to cover at this time:
 * Dual quaternions: a pair of quaternions (rotation and translation) to represent a screw motion. Note that this motion differs from VQ.
-* Motors: a representation equivalent to dual quaternions using Projective Geometric Algebra.
-* Versors: a 32D representation for rotations, translations, uniform scale, inversions, and transversions using Confirmal Geometric Algebra. Despite all its dimensions, it cannot represent non-uniform scale and shear.
+* Motors: a representation equivalent to dual quaternions in Projective Geometric Algebra.
+* Versors: a representation in Conformal Geometric Algebra with 16 components for even versors (32 for a full multivector) for rotations, translations, uniform scale, inversions, and transversions. Despite all those components, it cannot represent non-uniform scale and shear.
 
 ## Quick reference
 
@@ -43,6 +43,6 @@ Note that the list isn't exhaustive. Some notable alternatives that I do not pla
 | VQM | quaternion, translation, 3x3 matrix | 16 (16) | Yes | Yes | Yes | Yes |
 | VQQV | quaternion, translation, vector3, quaternion | 14 (16) | Yes (through a matrix) | Authored parts only | Yes | Yes |
 
-*Group*: in exact arithmetic, the product of two transforms is exact and associative, and each transform has an exact inverse.
+*Group*: in exact arithmetic, the product of two transforms is exact and associative, and each invertible transform has an exact inverse.
 
 *Authored parts only*: the parts that an artist sets interpolate correctly. The parts that come from a product do not. A VQV product discards the shear, thus the interpolation takes a wrong path with a wrong scale. A VQQV product needs a decomposition, thus the interpolation can also jump.
