@@ -51,6 +51,7 @@ plugins:
 # Overrides Jekyll's default list, so keep Gemfile/Gemfile.lock here
 exclude:
   - CLAUDE.md
+  - GEMINI.md
   - Gemfile
   - Gemfile.lock
   - LICENSE.md
