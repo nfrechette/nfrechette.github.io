@@ -7,7 +7,7 @@ image: /public/transforms/vqm_product_poster.jpg
 twitter:
   card: summary_large_image
 ---
-The [VQV transform]({% post_url 2026-11-21-transforms_vqv %}) holds a scale per axis, but it has no place for the shear that a rotation induces when a scaled parent is applied to a rotating child. Its product discards that shear, and its inverse cannot be represented in VQV form. The VQM transform fixes this with one change: it replaces the scale vector with a full 3x3 scale/shear matrix. The rotation stays in a quaternion, and the translation stays separate. The result forms a group, as an affine matrix does, and it interpolates, as a VQV does. Michael Aristidou and Xin Li describe it in *The VQM-Group and its Applications*, and I added it to [Realtime Math 2.4]({% post_url 2026-11-01-rtm_v2.4 %}) as `vqmf` and `vqmd`.
+The [VQV transform]({% post_url 2026-11-21-transforms_vqv %}) holds a scale per axis, but it has no place for shear. A child that rotates under a parent with a non-uniform scale creates shear. Its product discards that shear, and its inverse cannot be represented in VQV form. The VQM transform fixes this with one change: it replaces the scale vector with a full 3x3 scale/shear matrix. The rotation stays in a quaternion, and the translation stays separate. The result forms a group, as an affine matrix does, and it interpolates, as a VQV does. Michael Aristidou and Xin Li describe it in *The VQM-Group and its Applications*, and I added it to [Realtime Math 2.4]({% post_url 2026-11-01-rtm_v2.4 %}) as `vqmf` and `vqmd`.
 
 This post is part of the [Representing Affine Transforms series]({% post_url 2026-11-07-transforms_toc %}).
 
@@ -87,7 +87,9 @@ The point `[1, 0, 0]` goes to `[0.7071, 1.4142, 0]`: the same value as the two s
 
 ### Why it forms a group
 
-* **Closure.** The product of two VQM transforms is a VQM: the derivation above gives its three parts.
+With an invertible `M` (determinant not zero), VQM transforms form a group:
+
+* **Closure.** The product of two VQM transforms is a VQM: the derivation above gives its three parts. The product of two invertible matrices is also invertible.
 * **Associativity.** The quaternion product is associative. For a fixed rotation `R3`, `M3` and `v3` follow from the matrix product, which is associative. Thus `(T1 * T2) * T3` and `T1 * (T2 * T3)` give the same parts.
 * **Identity.** `[0, identity, I]`.
 * **Inverse.** See the next section.
@@ -121,7 +123,7 @@ This is true for each rotation. Let `A` be the 3x3 part of an affine matrix. For
 
 This can seem strange, but quaternions have a similar property. Each rotation has two quaternions, `q` and `-q`: this is the double cover. If `q` turns by an angle `a` about an axis, `-q` turns by `a - 360` degrees about the same axis: the same orientation, reached the other way around. For example, `q` turns by 90 degrees, and `-q` turns by 270 degrees in the opposite direction. When we convert a rotation matrix to a quaternion, we must choose one of the two. The choice does not change the rotation, but it changes the path of an interpolation. A VQM has the same problem, but the choice is not between two values: it is between all possible rotations.
 
-Can a 3x3 matrix even tell us which part is a rotation? I would argue that it cannot. Each 3x3 matrix is a diagonal scale multiplied by a series of shears, and a rotation is also [a series of shears]({% post_url 2026-11-08-transforms_matrix %}#rotation-as-a-series-of-shears). Thus when we say that `M` holds a rotation, we choose to read some of its shears as a rotation. Each decomposition makes this choice in its own way, for example the Gram-Schmidt process or the polar decomposition, and each one gives a unique answer. But no decomposition can find the parts that the artist set. Once the parts merge into an affine matrix, that information is lost. Thus I recommend that you keep the parts, and that you avoid a decomposition when you can.
+Can a 3x3 matrix even tell us which part is a rotation? I would argue that it cannot. Each invertible 3x3 matrix is a diagonal scale multiplied by a series of shears, and a rotation is also [a series of shears]({% post_url 2026-11-08-transforms_matrix %}#rotation-as-a-series-of-shears). Thus when we say that `M` holds a rotation, we choose to read some of its shears as a rotation. Each decomposition makes this choice in its own way, for example the Gram-Schmidt process or the polar decomposition, and each one gives a unique answer. But no decomposition can find the parts that the artist set. Once the parts merge into an affine matrix, that information is lost. Thus I recommend that you keep the parts, and that you avoid a decomposition when you can.
 
 Note that this does not break the group. The product rule acts on the parts, and it is exact on the parts:
 
@@ -160,7 +162,7 @@ The interpolation acts on the parts, not on the matrices. Thus it is correct onl
 
 Thus the keys of an interpolation must come from the same source: parts that an artist authors, or the same conversion from a matrix.
 
-A scale interpolates better with an exponential interpolation: halfway between a scale of 1 and a scale of 4, the result is 2, not 2.5. Two scales combine with a multiplication, not an addition, thus an interpolation of a scale must also be multiplicative. An exponential interpolation is a linear interpolation of the logarithm of each value. Daniel Holden explains this in the section "Lerp and Eerp" of [Scalar Velocity](https://theorangeduck.com/page/scalar-velocity). `vqm_slerp` interpolates the diagonal of `M` with `vector_eerp`. For the shear, it divides each column of `M` by its diagonal value, interpolates the result linearly, and then multiplies again with the new diagonal. An exponential interpolation needs two values with the same sign that are not zero. For a scale that changes sign or that is zero, `vqm_slerp` uses a linear interpolation on that axis.
+A scale interpolates better with an exponential interpolation: halfway between a scale of 1 and a scale of 4, the result is 2, not 2.5. Two scales combine with a multiplication, not an addition, thus an interpolation of a scale must also be multiplicative. An exponential interpolation is a linear interpolation of the logarithm of each value. Daniel Holden explains this in the section "Lerp and Eerp" of [Scalar Velocity](https://theorangeduck.com/page/scalar-velocity). `vqm_slerp` interpolates the diagonal of `M` with `vector_eerp`. For the shear, it divides each column of `M` by its diagonal value, interpolates the result linearly, and then multiplies again with the new diagonal. An exponential interpolation needs two values with the same sign that are not zero. For a scale that changes sign or that is zero, `vqm_slerp` uses a linear interpolation on that column.
 
 ## Where does the rotation go?
 
@@ -198,7 +200,7 @@ Thus two VQM transforms give the same matrix: `[0, identity, M]` (the shear form
   <a href="/public/transforms/shear_interpolation.mp4">A shear interpolates on straight lines, and its polar form interpolates on curves</a>
 </video>
 
-*The two sides start at the identity and end at the same shear, x' = x + 2 * y. The orange lines are the paths of the corners. On the left, the shear form interpolates M, and the corners move on straight lines. On the right, the polar form interpolates K and the quaternion, and the corners move on curves.*
+*The two sides start at the identity and end at the same shear, `x' = x + 2 * y`. The orange lines are the paths of the corners. On the left, the shear form interpolates `M`, and the corners move on straight lines. On the right, the polar form interpolates `K` and the quaternion, and the corners move on curves.*
 
 Halfway, the corner `[1, 1]` is at `[2, 1]` in the shear form, and at `[1.8478, 1.3066]` in the polar form: **0.3423** apart. The two forms have the same ends, but not the same path.
 
@@ -221,7 +223,7 @@ How far apart can the two rotations be? Take the example of the VQV post again: 
   <a href="/public/transforms/vqm_gram_schmidt_jump.mp4">Keys from vqm_from_matrix jump in rotation, and keys from the parts do not</a>
 </video>
 
-*The child turns from 30 to 60 degrees under a parent with a scale of `[1, 2]`, with a key every 5 degrees. The dotted grey lines show the rotation of the quaternion alone, and the dashed green outline is the true transform. On the left, the keys come from `vqm_from_matrix`. Between the keys at 42.5 and 47.5 degrees, their quaternions are 24.6 and 65.4 degrees, and the result moves away from the true transform by up to 0.082. On the right, the keys come from the parts, and the quaternion follows the child.*
+*The child turns from 30 to 60 degrees under a parent with a scale of `[1, 2]`, with keys 5 degrees apart that straddle 45 degrees (at 42.5 and 47.5). The dotted grey lines show the rotation of the quaternion alone, and the dashed green outline is the true transform. On the left, the keys come from `vqm_from_matrix`. Between the keys at 42.5 and 47.5 degrees, their quaternions are 24.6 and 65.4 degrees, and the result moves away from the true transform by up to 0.082. On the right, the keys come from the parts, and the quaternion follows the child.*
 
 A decomposition that is continuous removes the jump. A Gram-Schmidt process with a fixed order of the rows gives an error of 0.0002 on the same keys, and a polar decomposition gives 0.0003. In this example, the polar decomposition also finds the rotation of the child. Thus the jump is a problem only for a VQM that comes from a matrix with shear and a clearly non-uniform scale, and only between the two keys around the change.
 
@@ -235,17 +237,17 @@ The product computes three 3x3 matrix products, thus it costs more than a VQV pr
 
 How large is the difference? I measured each product with `float` values on an Apple M1 Max (NEON), compiled with clang at `-O2`. The throughput is the time of one product when the products do not depend on each other. The latency is the time of one product in a chain of 8 products, as in a hierarchy, where each product needs the result of the previous one. The values are in nanoseconds for one product:
 
-| Product | Throughput | Latency |
+| Product | Throughput (ns) | Latency (ns) |
 |---|---|---|
 | `matrix_mul` (3x4) | 1.30 | 6.01 |
 | `vq_mul` | 4.98 | 7.53 |
 | `vqv_mul`, positive scale | 5.57 | 7.53 |
 | `vqv_mul`, negative scale | 24.87 | 59.12 |
 | `vqm_mul`, the two inputs have the flag | 5.21 | 8.30 |
-| `vqm_mul`, only the parent has the flag | 5.19 | |
+| `vqm_mul`, only the parent has the flag | 5.19 | -- |
 | `vqm_mul`, no flag | 12.50 | 18.28 |
 
-Without the flag, `vqm_mul` costs **2.2** times a `vqv_mul` with a positive scale in throughput, and **2.4** times in a chain. With the flag, it costs about the same as `vq_mul`: **5%** more in throughput, and **10%** more in a chain. A VQV with a negative scale is the slowest product of the list: `vqv_mul` goes through two matrices, removes the scale, and converts the result back to a quaternion, as the VQV post explains. It costs **2.0** times a `vqm_mul` without the flag in throughput, and **3.2** times in a chain. A VQM needs no such path, because `M` holds the reflection. A chain of rigid joints keeps the flag, because the product copies the `M` of the child when the parent has the flag. The 3x4 matrix product needs no quaternion operations, and it is the fastest: its throughput is **9.6** times better than `vqm_mul` without the flag. In a chain, the difference is only **3** times. I measured only this CPU. On x64, the ratios can be different.
+Without the flag, `vqm_mul` costs **2.2** times a `vqv_mul` with a positive scale in throughput, and **2.4** times in a chain. With the flag, it costs about the same as `vq_mul`: **5%** more in throughput, and **10%** more in a chain. A VQV with a negative scale is the slowest product of the list: `vqv_mul` goes through two matrices, removes the scale, and converts the result back to a quaternion, as the VQV post explains. It costs **2.0** times a `vqm_mul` without the flag in throughput, and **3.2** times in a chain. A VQM needs no such path, because `M` holds the reflection. A chain of rigid joints keeps the flag, because the product copies the `M` of the child when the parent has the flag. For the same reason, a chain cannot keep only the parent flag past the first product. The 3x4 matrix product needs no quaternion operations, and it is the fastest: its throughput is **9.6** times better than `vqm_mul` without the flag. In a chain, the difference is only **3** times. I measured only this CPU. On x64, the ratios can be different.
 
 ## VQV in, VQM out
 
