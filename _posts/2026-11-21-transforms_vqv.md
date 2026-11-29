@@ -7,7 +7,7 @@ image: /public/transforms/non_uniform_scale_shear_poster.jpg
 twitter:
   card: summary_large_image
 ---
-A [VQS]({% post_url 2026-11-14-transforms_vq_vqs %}) holds only a uniform scale. Artists want more: a scale per axis to squash and stretch a character, or to make a box longer along one axis. The VQV transform is thus: a quaternion, a translation, and a 3D scale. Two examples you may have come across: `FTransform` in Unreal Engine is a VQV and `UsdSkelAnimation` uses a VQV for storage (and it converts them to matrices when it needs to manipulate them). It works well enough, but it is not mathematically correct. It does not form a group, its product discards information, and its inverse is not a true inverse. This post explains why, and when it is safe to use.
+A [VQS]({% post_url 2026-11-14-transforms_vq_vqs %}) holds only a uniform scale. Artists want more: a scale per axis to squash and stretch a character, or to make a box longer along one axis. The VQV transform is thus: a quaternion, a translation, and a 3D scale. Two common examples are `FTransform` in Unreal Engine and `UsdSkelAnimation` in OpenUSD. `UsdSkelAnimation` stores each joint as a VQV, and it converts the transforms to matrices when it manipulates them. It works well enough, but it is not mathematically correct. It does not form a group, its product discards information, and its inverse is not a true inverse. This post explains why, and when it is safe to use.
 
 This post is part of the [Representing Affine Transforms series]({% post_url 2026-11-07-transforms_toc %}).
 
@@ -79,14 +79,14 @@ S' * R^T = R^T * S^-1     ->     S' = R^T * S^-1 * R
 
 The same problem: `R^T * S^-1 * R` is a scale in a turned frame, and it is not diagonal. Thus the true inverse is not a VQV. `vqv_inverse` returns `S' = S^-1`, `q' = conjugate(q)`, and `v' = -(v * S^-1) * R^T`.
 
-Does `inverse(T)` undo `T`? Only in one direction, and this is a strange property. With the VQV product, `T * inverse(T)` is the identity: the scales cancel, the rotations cancel, and the translations cancel. But `inverse(T) * T` is not the identity. And `inverse(T)` does not undo `T` on a point. Take `T` with a rotation of 45 degrees about Z, a scale of `[1, 2, 1]`, and a translation of `[1, 0, 0]`:
+Does `inverse(T)` undo `T`? Only in one direction, and this is a strange property. With a positive scale, `T * inverse(T)` is the identity: the scales cancel, the rotations cancel, and the translations cancel. But `inverse(T) * T` is not the identity. And `inverse(T)` does not undo `T` on a point. Take `T` with a rotation of 45 degrees about Z, a scale of `[1, 2, 1]`, and a translation of `[1, 0, 0]`:
 
 * `T * inverse(T)` has a translation of `[0, 0, 0]`.
 * `inverse(T) * T` has a translation of `[-0.5, 0.5, 0]`.
 
 Without the translation, the point `[1, 0, 0]` goes to `[0.7071, 0.7071, 0]` through `T`. Through `inverse(T)`, it comes back to `[0.75, -0.25, 0]`, not to `[1, 0, 0]`.
 
-A left inverse that is not a right inverse is a sign that the structure is not a group. The product is also not associative: `(A * B) * C` and `A * (B * C)` can give different results, and both can be different from the three steps applied to a point one after the other. In a hierarchy, the result depends on the order in which we accumulate the transforms. This is problematic because it is common to cache transform concatenations in a hierarchy and with VQV this is ill advised.
+A right inverse that is not a left inverse is a sign that the structure is not a group. The product is also not associative: `(A * B) * C` and `A * (B * C)` can give different results. Both can also differ from the three steps applied to a point one after the other. In a hierarchy, the result depends on the order in which we accumulate the transforms. This is problematic because it is common to cache transform concatenations in a hierarchy and with VQV this is ill advised.
 
 We can reduce the problem with functions that multiply by the inverse directly. They never store the inverse in a VQV. RTM 2.5 adds three of them, and it deprecates `vqv_inverse`.
 
@@ -106,8 +106,8 @@ For the product of two transforms, we need two functions, because without a grou
 VQV is exact in these cases:
 
 * **The scale of the parent is uniform.** Then `S2` commutes with `R1`. A non-uniform scale on a leaf joint (with no children) is safe, because no child can rotate and introduce shear.
-* **The child has no rotation relative to the parent.** Then `R1` is the identity. The same is true for a rotation that keeps the axes of the parent scale, for example a rotation about Z when `sx = sy`, or a rotation of 180 degrees about one axis.
-* **One transform at a time.** The transform of a point with one VQV is exact. Thus a chain of transforms applied to a point one after the other is exact. However, because VQVs are not associative, we cannot multiply the transforms first before applying the result to a point.
+* **The child has no rotation relative to the parent.** Then `R1` is the identity. The same is true for a rotation that keeps the axes of the parent scale, for example a rotation about Z when `sx = sy`, or a rotation of 180 degrees about one coordinate axis.
+* **One transform at a time.** The transform of a point with one VQV is exact. Thus a chain of transforms applied to a point one after the other is exact. However, because VQVs are not associative, we cannot multiply the transforms before we apply the result to a point.
 
 In the other cases, the error is small when the scale is close to 1, or when the rotation of the child is small. This is why it works well enough in practice: most characters have no scale, and most props have a uniform scale.
 
@@ -154,7 +154,7 @@ A product of quaternions loses nothing and is associative, and the inverse of a 
 
 However, the chain computes `R1 * R2`, the same rotation as the VQV product. When a parent has a non-uniform or a negative scale, this is not the true orientation of the child. The true orientation also has the shear, or the mirror that we will see in [the next section](#negative-scale). The blend is still smooth, but it does not keep the visual orientation exactly. For example, under a parent with a scale of `[-1, 1, 1]`, the head turns the wrong way. With a positive uniform scale, the chain gives the true orientation. The caveats of a scale blend in local space also stay: the clips must agree on the axes of each reflection. Last, the positions do not blend in object space. Each translation blends in local space, thus a joint moves along the arcs of its parents, not on a straight line. This is usually what we want.
 
-Why not blend the translation and the scale in object space too? Their conversion is exact. The VQV product computes the translation exactly, and `vqv_inverse_mul_point3` brings a position back to local space. The scale in object space is the product of the scale values along the chain, and a division brings it back. But the blend changes the result. A lerp moves each position on a straight line, thus the bones change length. If a bone turns by 90 degrees between two poses, it is **29%** shorter halfway. With a layer, a joint keeps its position while its parent moves, and the bone stretches. To keep a position in object space, I recommend IK, not a blend. For the scale, a product of non-uniform scale values is not a scale along the axes of object space, thus its blend has no clear meaning. With a uniform scale and an exponential interpolation, the blend in object space gives the same result as the blend in local space. A layer can still use it to keep the scale of a joint, regardless of the scale of its parents.
+Why not blend the translation and the scale in object space too? Their round trip is exact. With a parent VQV, `vqv_mul_point3` moves a local translation to object space, and `vqv_inverse_mul_point3` brings it back. The scale in object space is the product of the scale values along the chain, and a division brings it back. But the blend changes the result. A lerp moves each position on a straight line, thus the bones change length. If a bone turns by 90 degrees between two poses, it is **29%** shorter halfway. With a layer, a joint keeps its position while its parent moves, and the bone stretches. To keep a position in object space, I recommend IK, not a blend. For the scale, a product of non-uniform scale values is not a scale along the axes of object space, thus its blend has no clear meaning. With a uniform scale and an exponential interpolation, the blend in object space gives the same result as the blend in local space. A layer can still use it to keep the scale of a joint, regardless of the scale of its parents.
 
 <video width="1280" height="720" autoplay loop muted playsinline poster="/public/transforms/vqv_object_space_blend_poster.jpg" aria-label="A layered blend of the head rotation in local space, in object space, and in object space under a mirrored spine">
   <source src="/public/transforms/vqv_object_space_blend.mp4" type="video/mp4">
@@ -182,11 +182,11 @@ R1 * N2 = N2 * (N2 * R1 * N2)
 
 *The child turns from 0 to 90 degrees under a parent with a scale of `[-1, 1]`. The dashed grey line in the middle of each panel is the mirror. The green ring shows where the X axis of the child must be. The left side is the true product: the rotation, then the mirror. The middle is the VQV product: the mirror, then the same rotation, thus the X axis turns the wrong way. The right side is the VQV with the mirrored rotation: it turns by -90 degrees and matches the true product.*
 
-Thus, when an input scale is negative, `vqv_mul` multiplies two matrices. It removes the scale from the result, and it restores the sign of each axis, so that the remaining 3x3 part is a rotation. The scale of the result is still `S1 * S2`. The matrix product costs more, but a negative scale on a root joint mirrors a full character, thus this case must be correct. If the parent scale is also non-uniform, the result still has shear, and the rotation from the matrix is only an approximation.
+Thus, when an input scale is negative, `vqv_mul` multiplies two matrices. It removes the scale from the result, and it restores the sign of each axis, so that the 3x3 part that remains is a rotation. The scale of the result is still `S1 * S2`. The matrix product costs more, but a negative scale on a root joint mirrors a full character, thus this case must be correct. If the parent scale is also non-uniform, the result still has shear, and the rotation from the matrix is only an approximation.
 
 ## Conclusion
 
-VQV adds a scale per axis to VQS, but it does not have a place for the shear that a rotation creates between a scaled parent and its child. Its product discards that shear, its inverse is only a left inverse, and its product is not associative. It is exact when the scale of the parents is uniform, and it is close when the scale is close to 1.
+VQV adds a scale per axis to VQS, but it does not have a place for the shear that a rotation creates between a scaled parent and its child. Its product discards that shear, its inverse is only a right inverse, and its product is not associative. It is exact when the scale of the parents is uniform, and it is close when the scale is close to 1.
 
 For storage, for example in an animation clip, I recommend VQV: it is compact, and each part interpolates in local space. But in a hierarchy with a non-uniform scale, the transform must keep the shear. In the [next post]({% post_url 2026-11-28-transforms_vqm %}), we replace the scale vector with a 3x3 matrix.
 
