@@ -247,6 +247,38 @@ We cannot draw a 4D space, but the same idea works one dimension lower. A 2D tra
 
 This is the reason for the fourth component `w` (which is also called the homogeneous coordinate). A linear transform always maps the origin to the origin, thus a 3x3 matrix cannot move a point (through a translation). In 4D, the translation is linear: it is a shear. Thus a 4x4 matrix can hold the linear part and the translation together, and one matrix product applies both.
 
+## Surface normals
+
+A 3D direction transforms with `d' = d * A` (`w = 0`), but a surface normal does not. A normal `n` must stay perpendicular to every tangent vector `t` on the surface: `t * n^T = 0`. A non-uniform scale or a shear changes the angles between vectors, thus `t * A` and `n * A` are no longer perpendicular.
+
+Take a 2D line along `t = [1, 1]` with the normal `n = [-1, 1]`, and apply a scale of `[2, 1]`. The tangent becomes `t' = [2, 1]`. If we scale the normal the same way, we get `[-2, 1]`, and its dot product with `t'` is -3, not 0. The normal tilts away from the perpendicular.
+
+What matrix `N` keeps `n' = n * N` perpendicular to `t' = t * A`? We need:
+
+```
+t' * n'^T = (t * A) * (n * N)^T = t * (A * N^T) * n^T = 0
+```
+
+This holds for every tangent when `A * N^T = I`, thus:
+
+```
+N = (A^-1)^T
+```
+
+We multiply the normal by the inverse transpose of `A`, and then we normalize it. In our 2D example, `(S^-1)^T = diag(0.5, 1)` gives `n' = [-0.5, 1]`, and its dot product with `[2, 1]` is 0.
+
+When `A` is a pure rotation, `A^-1 = A^T`, thus `(A^-1)^T = A`: we use `A` directly. The same is true for a positive uniform scale after normalization: `((s * R)^-1)^T = (1 / s) * R`, which points in the same direction as `R`.
+
+To avoid a full matrix inverse and a division by `det(A)`, shaders often use the cofactor matrix `cof(A)` instead. Because `A^-1 = cof(A)^T / det(A)`, we have `(A^-1)^T = cof(A) / det(A)`. Each row of `cof(A)` is a cross product of the two other rows of `A`:
+
+```
+row0(cof(A)) = cross(row1(A), row2(A))
+row1(cof(A)) = cross(row2(A), row0(A))
+row2(cof(A)) = cross(row0(A), row1(A))
+```
+
+When `det(A) > 0`, `cof(A)` points in the same direction as `(A^-1)^T`, and normalization removes the factor `det(A)`. It also stays defined when one scale value is zero (`det(A) = 0`), where `A^-1` does not exist. When `det(A) < 0` (a reflection), `cof(A)` flips the normal to the opposite side unless we multiply by the sign of `det(A)`.
+
 ## Numerical drift
 
 With floating point arithmetic, each multiplication of two matrices incurs rounding for each value. In a long chain of products, the errors accumulate. For a pure rotation, the result must have orthogonal rows of unit length. After many products, it does not.

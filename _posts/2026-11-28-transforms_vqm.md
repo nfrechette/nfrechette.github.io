@@ -113,6 +113,8 @@ And the translation is `v' = -v * R^T * M^-1`. Compare this with the VQV post: t
 
 The inverse exists when `M` has an inverse: its determinant is not zero. For a zero scale, `vqm_inverse` has a variant with a fallback scale and a threshold, as `vqv_inverse` does. With the example of the VQV post, the point `[1, 0, 0]` goes through `T` and then through `vqm_inverse(T)`, and it comes back to `[1, 0, 0]`.
 
+The same form applies to [surface normals]({% post_url 2026-11-08-transforms_matrix %}#surface-normals). With `A = M * R`, the inverse transpose is `(A^-1)^T = (R^T * M^-1)^T = (M^-1)^T * R`. Because `M` can hold shear, we multiply the normal by `(M^-1)^T` (or `cof(M)` with the sign of `det(M)`). Then we rotate the result with `q` and normalize it. When `M` holds the identity flag, we skip `M` and only rotate the normal with `q`.
+
 ## One matrix, more than one VQM
 
 There is one subtle point. `M` is a general 3x3 matrix, thus it can also hold a rotation. If that rotation is the inverse of the rotation quaternion, the two cancel. Then the transform is the same as a VQM with the identity rotation and the scale/shear without that rotation.

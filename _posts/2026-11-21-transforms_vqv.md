@@ -21,7 +21,7 @@ p' = p * S * R + v
 
 The scale is applied first, followed by the rotation, and the translation. It holds 10 floats. In RTM, it uses three SIMD registers (12 floats, 48 bytes).
 
-The transform of one point with one VQV is exact. However, the problems start when we multiply two VQV transforms.
+The transform of one point with one VQV is exact. Surface normals are also cheap for one VQV: with `A = S * R`, the [inverse transpose]({% post_url 2026-11-08-transforms_matrix %}#surface-normals) is `(A^-1)^T = (R^T * S^-1)^T = S^-1 * R`. Because `S` is diagonal, we divide the normal by `S` per component, rotate it with `q`, and normalize the result. We need no 3x3 matrix inverse. However, the problems start when we multiply two VQV transforms.
 
 ## The product
 
