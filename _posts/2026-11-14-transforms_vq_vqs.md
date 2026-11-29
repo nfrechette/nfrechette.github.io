@@ -114,7 +114,7 @@ p = p' * (1 / s) * R^T + (-(v / s) * R^T)
 
 We used the same property: `1 / s` commutes with `R^T`. Thus the inverse is again a VQS: `s' = 1 / s`, `q' = conjugate(q)`, and `v' = -(v / s) * R^T`. If the scale is zero, the inverse does not exist. For this case, RTM has a variant of `vqs_inverse` that uses a fallback scale below a threshold.
 
-VQS transforms also form a group.
+With a non-zero scale, VQS transforms also form a group.
 
 ### Negative scale
 
@@ -128,7 +128,7 @@ diag(-1, 1, 1) * Rx(180) = diag(-1, 1, 1) * diag(1, -1, -1) = diag(-1, -1, -1)
 
 Thus the scale `[-s, s, s]` with the rotation `Rx(180) * R` gives the same matrix as the scale `-s` with the rotation `R`. A VQS can hold only the second form, and `vqs_from_matrix` always returns it. Does this change the interpolation? If two keys have a reflection on the same axes, it does not. The two keys differ from the intent of the author by the same rotation. A slerp does not change when we multiply its two keys by the same rotation: `slerp(Q * q1, Q * q2, t) = Q * slerp(q1, q2, t)`.
 
-If the sign of the determinant changes between two keys, it does. Any path between the two keys must make the object flat at some point, because the determinant must go through zero. But the author may want only the X axis to flip, and the object then becomes flat on one plane. The VQS scale goes from `s` to `-s`, thus the full object shrinks to a point. The rotation also turns 180 degrees more than the author intended.
+If the sign of the determinant changes between two keys, it does. Any path between the two keys must make the object flat at some point, because the determinant must go through zero. But the author may want only the X axis to flip, and the object then becomes flat on one plane. The VQS scale goes from `s` to `-s`, thus the full object shrinks to a point. The rotation also includes an extra 180 degree turn about the reflected axis.
 
 This is a risk of every conversion through a matrix: the decomposition is ambiguous, and the matrix does not keep the information that we need to choose. I recommend that you keep the parts as the artist sets them, and that you do not get them back from a matrix.
 
@@ -140,22 +140,28 @@ The multiplication works because of one step: we moved the scale of the parent `
 R1 * S2 != S2 * R1
 ```
 
-The two sides are equal only for special rotations, for example a rotation about an axis where the two other scale values are equal. In the [post about VQV]({% post_url 2026-11-21-transforms_vqv %}), we will see what happens when we ignore this.
+The two sides are equal only for special rotations, for example a rotation about a coordinate axis where the two other scale values are equal. In the [post about VQV]({% post_url 2026-11-21-transforms_vqv %}), we will see what happens when we ignore this.
 
 ## How VQ and VQS improve on matrices
 
 * **Smaller.** 8 floats (32 bytes) in place of 12 (48 bytes), thus **33%** less memory.
 * **No drift into shear.** The rotation is a quaternion. If it drifts, one normalization gives a valid rotation again. A VQS cannot hold shear at all.
-* **They interpolate.** Each part interpolates on its own: the rotation with a `quat_lerp` (a normalized lerp) or a `quat_slerp`, the translation and the scale with a linear or exponential interpolation.
+* **They interpolate.** Each part interpolates on its own: the rotation with a `quat_lerp` (a normalized lerp) or a `quat_slerp`, the translation with a linear interpolation, and the scale with a linear or exponential interpolation.
 
   *Side note: a dual quaternion also holds a rotation and a translation in 8 floats, and its product looks similar. However, its interpolation can take a different path. A VQ interpolates the rotation and the translation separately, thus the translation moves along a straight line. Screw linear interpolation (ScLERP) on a dual quaternion moves them together along a screw: a rotation about an axis, with a translation along that axis. At each point, the two paths have the same rotation, but not always the same translation.*
 * **No decomposition.** The parts are already separate. An animation clip stores them as separate tracks, and the [Animation Compression Library](https://github.com/nfrechette/acl) compresses each one on its own.
 * **Cheap to invert.** A conjugate, a reciprocal, and one rotation of a vector.
 
-There is one drawback: the transform of a point. `quat_mul_vector3` uses more instructions than a matrix product with a point. Sometimes we must transform a lot of points with the same transform, for example the vertices of a mesh. In that case, I recommend that you convert the VQS to a matrix once with `matrix_from_vqs`, and then use the matrix.
+There is one drawback: the transform of a point. `quat_mul_vector3` uses more instructions than a matrix product with a point. Sometimes we must transform many points with the same transform, for example the vertices of a mesh. In that case, I recommend that you convert the VQS to a matrix once with `matrix_from_vqs`, and then use the matrix.
 
 ## Conclusion
 
 VQ and VQS are compact, they do not drift into shear, they interpolate, and they form a group. Their multiplication works piece by piece because a uniform scale commutes with a rotation. For rigid objects and for objects with a uniform scale, I recommend them over matrices.
 
-However, non-uniform scale is quite useful: a squash and a stretch on a character, or a box that is longer on one axis. In the [next post]({% post_url 2026-11-21-transforms_vqv %}), we add a scale per axis, and we look at the problems that come with it.
+However, non-uniform scale is useful: a squash and a stretch on a character, or a box that is longer on one axis. In the [next post]({% post_url 2026-11-21-transforms_vqv %}), we add a scale per axis, and we look at the problems that come with it.
+
+## References
+
+* [RTM: vqf.h](https://github.com/nfrechette/rtm/blob/develop/includes/rtm/vqf.h)
+* [RTM: vqsf.h](https://github.com/nfrechette/rtm/blob/develop/includes/rtm/vqsf.h)
+* [RTM: types supported](https://github.com/nfrechette/rtm/blob/develop/docs/types_supported.md)
