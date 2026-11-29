@@ -7,7 +7,7 @@ image: /public/transforms/affine_properties_poster.jpg
 twitter:
   card: summary_large_image
 ---
-Affine matrices are the backbone of 3D virtual worlds. Every game engine, math library, and 3D piece of software includes support for them in one form or another. The primary reason for this is their flexibility: a single matrix can represent any combination of rotation, translation, scale, shear, and reflection. They can be composed through simple multiplication and their opposite transformation is achieved by inverting the matrix. However, that flexibility has a cost: a single representation for all of these means it cannot be optimal for each one and extracting a part from a whole can be quite difficult.
+Affine matrices are the backbone of 3D virtual worlds. Every game engine, math library, and 3D piece of software includes support for them in one form or another. The primary reason for this is their flexibility: a single matrix can represent any combination of rotation, translation, scale, shear, and reflection. We combine them with a matrix product, and we undo them with the matrix inverse. However, that flexibility has a cost: one format cannot be optimal for each part, and it is difficult to separate the parts again.
 
 This post is part of the [Representing Affine Transforms series]({% post_url 2026-11-07-transforms_toc %}).
 
@@ -61,7 +61,7 @@ A scale multiplies each axis by one value. The scale values are on the diagonal:
 
 *A scale of `[1.5, 0.75]` multiplies the length of the X axis by 1.5 and the length of the Y axis by 0.75. Only the diagonal of the matrix changes, and the axes stay orthogonal.*
 
-When `sx`, `sy`, and `sz` are equal, the scale is uniform, and it preserves every angle. A negative value is a reflection along that axis. The determinant `sx * sy * sz` is the change in volume.
+When `sx`, `sy`, and `sz` are equal, the scale is uniform, and it preserves every angle. A negative value is a reflection along that axis. The determinant `sx * sy * sz` is the signed change in volume.
 
 ### Reflection
 
@@ -81,7 +81,7 @@ A reflection mirrors the space across a plane (in 2D, across a line). The simple
 
 *The X axis flips to the other side of the mirror. On the way, the square becomes flat: the determinant goes from 1 to 0, and then to -1.*
 
-A scale can reflect only across the XY, XZ, or YZ plane. A reflection across any other plane through the origin has values off the diagonal. For example, the mirror that contains the Z axis and the line `y = x` swaps X and Y. For a plane through the origin with the unit normal `n` (a row vector), the reflection is `I - 2 * n^T * n` (`n^T * n` is the outer product and here it creates a 3x3 matrix). This matrix is symmetric, thus it is the same with row vectors and with column vectors. It is orthogonal, as a rotation is: it preserves the lengths of segments and the angles between them. It is also its own inverse: two reflections across the same plane give the identity.
+A scale can reflect only across the XY, XZ, or YZ plane. A reflection across any other plane through the origin has values off the diagonal. For example, the mirror that contains the Z axis and the line `y = x` swaps X and Y. For a plane through the origin with a unit normal `n` (a row vector), the reflection is `I - 2 * n^T * n`. Here `n^T * n` is the outer product, which creates a 3x3 matrix. This matrix is symmetric, thus it is the same with row vectors and with column vectors. It is orthogonal, as a rotation is: it preserves the lengths of segments and the angles between them. It is also its own inverse: two reflections across the same plane give the identity.
 
 The difference with a rotation is the handedness. A reflection changes a right-handed frame into a left-handed frame (and vice versa). The sign of the determinant tells us which one we have, because each reflected axis multiplies the determinant by -1:
 
@@ -128,9 +128,9 @@ A rotation preserves the lengths of segments and the angles between them. The ro
   <a href="/public/transforms/matrix_rotation.mp4">A rotation matrix turns the two axes together</a>
 </video>
 
-*A rotation by 30 degrees turns the two axes together (preserving the angle between them). The four values of the 2x2 part change, but the rows stay orthogonal, and their length stays 1.*
+*A rotation by 30 degrees turns the two axes together and keeps the angle between them. The four values of the 2x2 part change, but the rows stay orthogonal, and their length stays 1.*
 
-A rotation about the X axis or the Y axis has the same form, in the two other rows and columns. A general rotation uses all 9 values of the 3x3 part, but it has only 3 degrees of freedom. Its determinant is 1, and its inverse is its transpose.
+A rotation about the X axis or the Y axis has the same form, in the two other rows and columns (with the signs of `sin(a)` swapped for the Y axis). A general rotation uses all 9 values of the 3x3 part, but it has only 3 degrees of freedom. Its determinant is 1, and its inverse is its transpose.
 
 ### Shear
 
@@ -150,7 +150,7 @@ A unit square becomes a parallelogram. The bottom edge (y = 0) does not move, an
 
 *A shear along X by 0.75 moves each point by 0.75 times its Y coordinate. The X axis does not move, and the Y axis leans to the right. The rows of the matrix are not orthogonal, but the area of the square does not change.*
 
-In 3D, a shear matrix is the identity with one or more values off the diagonal. A general 3x3 matrix has 9 degrees of freedom: 3 for the rotation, 3 for the scale, and 3 for the shear. The rows of a matrix that has no shear are orthogonal to each other. The rows of a matrix with shear are not. This is a key point: **shear is the part of a matrix that makes its axes not orthogonal.**
+In 3D, a simple shear matrix is the identity with one value off the diagonal (or off-diagonal values in one row or column, or in one triangle). A general 3x3 matrix has 9 degrees of freedom: 3 for the rotation, 3 for the scale, and 3 for the shear. The rows of a matrix that has no shear are orthogonal to each other. The rows of a matrix with shear are not. This is a key point: **shear is the part of a matrix that makes its axes not orthogonal.**
 
 ### Translation
 
@@ -222,7 +222,7 @@ The matrix `R * S * R^T` is the scale `S` along the axes of the rotation. It is 
 
 With a uniform scale, the order does not matter, because a scalar commutes with a rotation. The [VQ and VQS post]({% post_url 2026-11-14-transforms_vq_vqs %}) uses this property.
 
-This case is common in a hierarchy: a child with a rotation, under a parent with a non-uniform scale. The product of the two transforms applies the rotation of the child first, then the scale of the parent, inducing shear in the process. A matrix holds that shear with no problem. The post about VQV shows a type that cannot.
+This case is common in a hierarchy: a child with a rotation, under a parent with a non-uniform scale. The product of the two transforms applies the rotation of the child first, then the scale of the parent, which creates shear. A matrix holds that shear with no problem. The [post about VQV]({% post_url 2026-11-21-transforms_vqv %}) shows a type that cannot.
 
 ## Translation as a shear in a higher dimension
 
@@ -277,7 +277,7 @@ This represents an object that turns a small amount each frame, when the code ac
 
 ![The error of a matrix and of a quaternion as a function of the number of products](/public/transforms/drift.png){: width="720" height="432"}
 
-*Matrix scale: the largest difference between the length of an axis and 1. Matrix shear: the largest dot product of two axes. Quaternion length: the difference between the length of the quaternion and 1. The two axes of the chart use a log scale.*
+*Matrix scale: the largest difference between the length of an axis (X, Y, or Z) and 1. Matrix shear: the largest dot product of any two axes (the Z axis has the largest errors). Quaternion length: the difference between the length of the quaternion and 1. The two axes of the chart use a log scale.*
 
 After about 10,000 products, each error grows in proportion to the number of products: 100 times more products give about 100 times more error.
 
@@ -302,7 +302,7 @@ To interpolate a matrix correctly, we must decompose it into parts that interpol
 
 * **It holds everything.** Rotation, uniform and non-uniform scale, shear, reflection, and translation all fit in the same 12 values.
 * **It forms a group.** The product of two affine matrices is an affine matrix, the product is associative, and each matrix with a determinant that is not zero has an exact inverse. Nothing is lost when we multiply a hierarchy of transforms.
-* **It is fast to apply.** A point transform is 3 multiplications and 3 additions per component. With SIMD, it is 3 broadcasts and 3 FMA instructions for the full point. This is why skinning code typically converts the joint transforms to matrices before transforming vertices.
+* **It is fast to apply.** A point transform is 3 multiplications and 3 additions per component. With SIMD, it is 3 broadcasts and 3 FMA instructions for the full point. This is why skinning code typically converts the joint transforms to matrices before it transforms vertices.
 * **The hardware and the APIs expect it.** Shaders, physics engines, and file formats exchange matrices.
 
 ### Drawbacks
