@@ -46,3 +46,14 @@ Note that the list is not exhaustive. Some notable alternatives that I do not pl
 *Group*: in exact arithmetic, the product of two transforms is exact and associative, and each invertible transform has an exact inverse.
 
 *Authored parts only*: the parts that an artist sets interpolate correctly. The parts that come from a product do not. A VQV product discards the shear, thus the interpolation takes a wrong path with a wrong scale. A VQQV product needs a decomposition, thus the interpolation can also jump.
+
+## Which type to choose
+
+No single type is best for every stage of a pipeline. I recommend that you match the type to the work:
+
+* **Rigid objects and gameplay (no scale):** use **VQ**. It is compact (32 bytes), forms a group, interpolates cleanly, and does not drift into shear.
+* **Objects with uniform scale:** use **VQS**. In RTM, the scalar scale fits in the unused `[w]` lane of the translation, so it takes the same 32 bytes as VQ and still forms a group.
+* **Local animation storage and clips:** use **VQV**. Artists author local poses without shear, the parts compress well, and each part interpolates on its own in local space.
+* **Runtime hierarchies with non-uniform scale or shear:** use **VQM** ("VQV in, VQM out"). It keeps the shear from parent-child products, forms a group, and interpolates in object space without a decomposition. With the identity flag, rigid chains stay close to `vq_mul` speed.
+* **Scene-graph storage with authored shear:** **VQQV** fits tools such as OpenUSD that store a scale orientation. Convert to matrices or VQM before you multiply a hierarchy.
+* **Vertex transforms and shaders:** convert to a **3x4 affine matrix** at the end. It is the fastest format to apply to many points, and GPUs and physics engines expect it.
