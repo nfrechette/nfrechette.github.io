@@ -55,5 +55,5 @@ No single type is best for every stage of a pipeline. I recommend that you match
 * **Objects with uniform scale:** use **VQS**. In RTM, the scalar scale fits in the unused `[w]` lane of the translation, so it takes the same 32 bytes as VQ and still forms a group.
 * **Local animation storage and clips:** use **VQV**. Artists author local poses without shear, the parts compress well, and each part interpolates on its own in local space.
 * **Runtime hierarchies with non-uniform scale or shear:** use **VQM** ("VQV in, VQM out"). It keeps the shear from parent-child products, forms a group, and interpolates in object space without a decomposition. With the identity flag, rigid chains stay close to `vq_mul` speed.
-* **Scene-graph storage with authored shear:** **VQQV** fits tools such as OpenUSD that store a scale orientation. Convert to matrices or VQM before you multiply a hierarchy.
+* **Artist-authored scale orientation in DCCs:** **VQQV** fits tools such as OpenUSD where artists edit a scale along custom axes directly. Unlike a raw 3x3 matrix `M`, the scale and orientation map to a gizmo. For baked data or runtime hierarchies, use VQM or matrices instead.
 * **Vertex transforms and shaders:** convert to a **3x4 affine matrix** at the end. It is the fastest format to apply to many points, and GPUs and physics engines expect it.
