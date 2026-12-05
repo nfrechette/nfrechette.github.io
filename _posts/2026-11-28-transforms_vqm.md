@@ -174,7 +174,7 @@ The same matrix can map to more than one VQM, thus we must choose how to split i
 
 A VQQV keeps only a symmetric scale/shear `K`. The polar decomposition `A = K * U` gives the rest, a rotation `U`, to the quaternion. Can we do the same with a VQM, and keep only a symmetric `M`? The matrix of the transform does not change: `K * U * R` is equal to `M * R`. But I do not do this in RTM, for three reasons.
 
-**The cost.** The product gives `M3 = (M1 * R1) * (M2 * R1^T)`, and in general, that matrix is not symmetric. To keep a symmetric `M`, each product needs a polar decomposition, with an iterative algorithm, as we will see in the VQQV post.
+**The cost.** The product gives `M3 = (M1 * R1) * (M2 * R1^T)`, and in general, that matrix is not symmetric. To keep a symmetric `M`, each product needs a polar decomposition, with an iterative algorithm, as we will see in the [VQQV post]({% post_url 2026-12-05-transforms_vqqv %}).
 
 **The product rule.** The rotation `U` of each polar decomposition goes into the quaternion of the result. Then the quaternion of a product is no longer `quat_mul(q1, q2)`, and the quaternion and the matrix no longer multiply separately. The quaternion of an object space VQM is then not the product of the local rotations.
 
@@ -210,7 +210,7 @@ The shear form does not keep the rows of `M` orthogonal: halfway, the dot produc
 
 Thus a linear interpolation treats `M` as a scale/shear, and the quaternion holds the rotation of the joint. If we move a part of the shear into the quaternion, that part turns on an arc, and the transforms between the keys change.
 
-*Side note: when the determinant is positive, the polar decomposition is unique and continuous. Thus this is not the jump that we will see in the VQQV post. Both paths are smooth, but they are different.*
+*Side note: when the determinant is positive, the polar decomposition is unique and continuous. Thus this is not the jump that we will see in the [VQQV post]({% post_url 2026-12-05-transforms_vqqv %}). Both paths are smooth, but they are different.*
 
 ### From a matrix
 
@@ -259,7 +259,7 @@ A VQV converts to a VQM with no loss: `vqm_set(rotation, translation, scale)` pu
 
 The VQM keeps what is good in a VQV: a normalized quaternion for the rotation, and parts that interpolate on their own. It adds what the VQV is missing: a place for the shear. Its product, its inverse, and its interpolation need no decomposition, and the product is associative. The cost is 16 bytes more than a VQV, and a slower product when the scale/shear part is not the identity.
 
-In the last post of the series, we look at a different way to hold the scale/shear part: the scale orientation of OpenUSD.
+In the [last post]({% post_url 2026-12-05-transforms_vqqv %}) of the series, we look at a different way to hold the scale/shear part: the scale orientation of OpenUSD.
 
 ## References
 
