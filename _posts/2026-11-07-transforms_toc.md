@@ -7,7 +7,7 @@ description: "A series about popular affine transform types: affine matrices, VQ
 ---
 Affine transforms are common in video games and other realtime applications. They can represent object rotations, translations, scale, and shear. These can also be mixed and combined in various ways (e.g. in a hierarchy of transforms). There are multiple ways to represent them and each format has its own strengths and drawbacks.
 
-My library [Realtime Math (RTM)](https://github.com/nfrechette/rtm) implements most of these types. In this series, I will cover the popular formats and how they work.
+My library [Realtime Math (RTM)](https://github.com/nfrechette/rtm) implements most of these types. In this series, I cover the popular formats and how they work.
 
 Each post uses the conventions of RTM. Vectors are row vectors, and they multiply on the left of matrices: `p' = p * M`. Thus a product `A * B` applies `A` first, then `B`. The type names read from right to left in the order of operations. For example, a VQS applies the scale (S) first, then the rotation (Q), then the translation (V). I kept the mathematical convention for the type names, because it makes them easier to search for. The RTM documentation explains [the reason for its convention](https://github.com/nfrechette/rtm/blob/develop/docs/api_conventions.md#matrix-multiplication-ordering).
 
@@ -18,8 +18,6 @@ In the types below, the letters have the following meaning:
 * `M`: A `matrix3x3` that represents non-uniform scale and shear.
 
 ## Table of Contents
-
-**Links will be added here once the posts are published.**
 
 * [Affine Matrices]({% post_url 2026-11-08-transforms_matrix %}): 4x4 (or sometimes 3x4) matrices, the standard choice. Heavily used in rendering and 3D authoring software (e.g. Maya, Blender).
 * [VQ and VQS]({% post_url 2026-11-14-transforms_vq_vqs %}): a rotation and a translation, without and with a uniform scale. Also called a TRS (translation-rotation-scale) or SQT (scale-quaternion-translation) transform.
