@@ -91,12 +91,12 @@ However, consider what happens when individual tracks have their own rounding mo
 *  Once for `ceil` for the same reason as `floor`.
 *  Once for `none` for our actual interpolated value.
 
-As a result, the behavior will differ for the time being as ACL will return A with `floor` instead of the reconstructed B. This is unfortunate and I hope to address this in the next minor release (v2.2).
+As a result, the behavior differs as ACL will return A with `floor` instead of the reconstructed B. This is unfortunate.
 
 *Note: This discrepancy will only happen when interpolating with missing keyframes. If the missing keyframes are streamed in, everything will work as expected as if no database was used.*
 
 In a future release, ACL will support [splitting tracks into layers](https://github.com/nfrechette/acl/issues/392) to group them together. This will allow us to use different rounding modes for different layers. We will also be able to specify [which tracks have values that can be interpolated or not](https://github.com/nfrechette/acl/issues/407), allowing us to identify boundary keyframes that cannot be moved to the database.
 
-I would have liked to properly handle this right off the bat however due to time constraints, I opted to defer this work until the next release. I'm hoping to finalize the release of [v2.1](https://github.com/nfrechette/acl/milestone/11) this year. There is no ETA yet for v2.2 but it will focus on [streaming and other improvements](https://github.com/nfrechette/acl/milestone/12).
+I would have liked to properly handle this right off the bat however due to time constraints, I opted to defer this work.
 
 [**Back to table of contents**]({% post_url 2016-10-21-anim_compression_toc %})
