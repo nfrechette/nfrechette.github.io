@@ -14,14 +14,14 @@ Nicholas Frechette's personal blog (https://nfrechette.github.io), a Jekyll 3.10
 ./serve.sh build -d /tmp/site            # extra arguments go to jekyll
 ```
 
-`serve.sh` adds `--future`, so posts with a date after today also render. It puts the rbenv shims first on the `PATH` and sets `LANG=en_US.UTF-8`. Without the shims, a non-interactive shell uses the system Ruby 2.6, and the build fails. Without a UTF-8 locale, Sass fails on non-ASCII characters. The `Gemfile` uses the `github-pages` gem, so the local gem versions match the GitHub Pages build (Ruby 3.3.4, set in the gitignored `.ruby-version`). There are no tests or linters; a clean build is the only check. `_site/` is build output and gitignored.
+`serve.sh` adds `--future` and `--drafts`, so posts with a future date and files in `_drafts/` also render locally. It puts the rbenv shims first on the `PATH` and sets `LANG=en_US.UTF-8`. Without the shims, a non-interactive shell uses the system Ruby 2.6, and the build fails. Without a UTF-8 locale, Sass fails on non-ASCII characters. The `Gemfile` uses the `github-pages` gem, so the local gem versions match the GitHub Pages build (Ruby 3.3.4, set in the gitignored `.ruby-version`). There are no tests or linters; a clean build is the only check. `_site/` is build output and gitignored.
 
 GitHub Pages renders any `.md` file as a page even without front matter (`jekyll-optional-front-matter`), including Liquid inside it. Repo-level docs like this file must be listed under `exclude:` in `_config.yml`; that list replaces Jekyll's default, so keep `Gemfile`/`Gemfile.lock` in it.
 
 ## Posts
 
 - Posts live in `_posts/YYYY-MM-DD-slug.md`; the date and slug in the filename set the URL (`permalink: pretty` -> `/YYYY/MM/DD/slug/`). `_posts/template.md` is the minimal front matter starting point (`layout: post`, `title:`). The site has no comment system.
-- Work-in-progress drafts are kept untracked in `_posts/` with placeholder dates such as `2024-99-99-...md`. These are not valid dates, so Jekyll will refuse to build while they're there; publishing means renaming the file to the real date.
+- Drafts live in `_drafts/` with a two-digit order prefix, for example `_drafts/01_my_post.md`. GitHub Pages skips `_drafts/`, and `serve.sh` renders them locally with `--drafts`. To publish a draft, move it to `_posts/YYYY-MM-DD-slug.md` and remove the two-digit prefix.
 - Link to other posts with `{% post_url YYYY-MM-DD-slug %}`, not hard-coded URLs. This also applies to pages such as `about.md`. The build fails if the post does not exist.
 - Give each post one or more topics with `tags:`, for example `tags: [animation-compression, releases]`. Use only the slugs of the files in `topics/`: `animation-compression`, `releases`, `math`, `performance`, `memory-allocation`, `gpgpu`, `windows`. Put the main topic first.
 - Do not use `categories:`. With `permalink: pretty`, Jekyll puts the categories in the URL, and all old links break.

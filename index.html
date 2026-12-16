@@ -8,6 +8,24 @@ title: Home
 {% endcomment %}
 <h1 class="sr-only">{% if paginator.page > 1 %}Posts, page {{ paginator.page }}{% else %}Posts{% endif %}</h1>
 
+{% if paginator.page == 1 %}
+{% assign drafts = site.posts | where_exp: "post", "post.path contains '_drafts/'" | sort: "path" %}
+{% if drafts.size > 0 %}
+<div class="message">
+  <h2>Drafts</h2>
+  <ul class="archive-list">
+    {% for draft in drafts %}
+    {% assign draft_name = draft.path | split: "/" | last | remove: ".md" %}
+    <li>
+      <a href="{{ site.baseurl }}{{ draft.url }}">{{ draft.title }}</a>
+      <small>{{ draft_name }}</small>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endif %}
+
 <div class="posts">
   {% for post in paginator.posts %}
   <div class="post">

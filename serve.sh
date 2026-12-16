@@ -15,4 +15,4 @@ if [ $# -gt 0 ]; then
   shift
 fi
 
-exec bundle exec jekyll "$command" --future "$@"
+exec bundle exec jekyll "$command" --future --drafts "$@"
