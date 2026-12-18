@@ -19,6 +19,9 @@ In this series, I start from the basics of task dispatch without concurrency, wa
 * **How concurrent queues work:** Mutex-based and lock-free queues, ring buffers, cache-line bouncing, ABA hazards, and memory ordering.
 * **Task scheduling with concurrent queues:** Single shared queue, queue per thread with neighbor steal (as in ClickHouse Silk), and work-steal deques (as in oneTBB).
 * **Task scheduling with priorities:** One worker pool per priority versus one pool with per-priority queues, cooperative yielding, and why linear queue scans fail at scale.
+* **Task starvation and how to deal with it:** Same-priority and cross-priority starvation, priority inversion, and user-space defenses from residency bounds to priority boost and fair-share service.
+* **Thread pinning and CPU affinity:** Core pinning versus cluster affinity, OS scheduler differences across Linux, Windows, macOS, Android, and iOS, and when pinning helps or backfires.
+* **Oversubscription and dealing with blocking threads:** What happens when threads exceed cores or share scheduler units, why blocking stalls pools, and how to handle blocking work cleanly.
 
 ### Joblet architecture and usage patterns
 
