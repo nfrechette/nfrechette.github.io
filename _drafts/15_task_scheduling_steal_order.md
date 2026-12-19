@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Steal order, CPU topology, and foreground/background threads"
-tags: [performance]
+tags: [concurrency]
 description: "How to steer work steals across SMT siblings, L3 cache clusters, and NUMA nodes, and isolate foreground and background threads with Joblet steal masks."
 ---
 On a modern CPU, not all steals cost the same. Pulling a task from an SMT sibling that shares your L1/L2 cache is nearly free; pulling it across an Infinity Fabric hop or another NUMA socket evicts cache lines and stalls the pipeline. On top of hardware topology, real-time apps often separate latency-sensitive foreground threads from background workers.

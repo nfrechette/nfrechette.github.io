@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "How the Joblet tree works at a high level"
-tags: [performance]
+tags: [concurrency]
 description: "An architectural overview of the lock-free tree behind Joblet: hierarchical 64-bit bitmasks, subtrees, intrusive handles, and caller-owned lifecycles."
 ---
 After we saw why flat per-priority queues struggle at high core counts, we can look at the concurrent tree I designed for [Joblet](https://github.com/nfrechette/joblet).

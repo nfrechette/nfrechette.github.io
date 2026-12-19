@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Task scheduling with priorities"
-tags: [performance]
+tags: [concurrency]
 description: "Why user-space task priorities break flat queue designs: one pool per priority, per-priority queues, cooperative yielding, and priority-scan collapse."
 ---
 Real-time applications rarely treat all work as equal. Audio mixing, input handling, frame rendering, asset streaming, and background compression all compete for the same CPU cores. Once a scheduler must enforce task priorities, simple queue layouts hit a wall.

@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Task scheduling without concurrency"
-tags: [performance]
+tags: [concurrency]
 description: "How single-threaded runtimes such as JavaScript promises and event loops schedule cooperative tasks before threads and atomics enter the picture."
 ---
 Before we introduce threads, caches, and atomics, it helps to strip task scheduling down to its simplest form: a single thread that multiplexes many independent pieces of work.

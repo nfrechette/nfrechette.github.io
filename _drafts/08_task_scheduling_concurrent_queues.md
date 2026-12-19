@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "How concurrent queues work"
-tags: [performance]
+tags: [concurrency]
 description: "A practical tour of concurrent queues: mutex-guarded queues, lock-free ring buffers, linked MPMC queues, cache-line bouncing, and memory order."
 ---
 Once multiple worker threads push and pop tasks at the same time, the ready queue becomes a shared concurrent data structure. Most user-space task schedulers are built directly on top of concurrent queues, so their scaling limits start here.

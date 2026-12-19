@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Oversubscription and dealing with blocking threads"
-tags: [performance]
+tags: [concurrency]
 description: "Why user-space thread pools hit oversubscription, how blocking calls stall workers, and how to handle blocking work and shared subtrees without collapse."
 ---
 A clean user-space scheduler usually runs one worker thread per CPU core. In real applications, that ideal rarely holds: third-party libraries spawn their own pools, tasks block on file I/O, network sockets, or GPU fences, and threads end up sharing fewer cores or fewer scheduler units than planned.

@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: single-bit reservation, memory order, and safe parking"
-tags: [performance]
+tags: [concurrency]
 description: "Why Joblet's fetch_and slot reservations need only acquire memory order, how try_remove guarantees safe thread parking, and how k_idle_wake removes x86 fences."
 ---
 In lock-free code, every unnecessary `seq_cst` or `acq_rel` barrier costs real cycles on both x86 and ARM64 -- yet a single under-synchronized atomic creates a subtle data race. Joblet's memory-order protocol is verified with ThreadSanitizer and GenMC RC11 model checks.

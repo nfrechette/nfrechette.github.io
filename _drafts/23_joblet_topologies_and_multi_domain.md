@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: scaling topologies from 1 to 4,096 subtrees"
-tags: [performance]
+tags: [concurrency]
 description: "How Joblet's compile-time topologies adapt from a two-level single-subtree tree to a four-level multi-domain tree spanning 4,096 subtrees across 64 domains."
 ---
 A mobile phone with 3 performance cores, a desktop with 32 threads, and a dual-socket server with 384 threads do not have the same hardware shape. Joblet lets you select the tree depth at compile time through `k_topology` without changing your task code.

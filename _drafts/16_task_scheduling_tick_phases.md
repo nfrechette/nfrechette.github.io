@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Tick phase handling with strict priorities"
-tags: [performance]
+tags: [concurrency]
 description: "How to map multi-phase game frame ticks onto Joblet's strict priority levels for automatic look-ahead and periodic render work without phase barriers."
 ---
 Game engines and real-time simulations usually organize each frame into ordered phases: input and physics, gameplay and animation, visibility and render preparation, and background streaming. The traditional solution inserts a hard barrier between phases, which drains all worker threads to idle at every boundary.

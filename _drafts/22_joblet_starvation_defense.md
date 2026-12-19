@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: starvation defense with priority boost and starved removal"
-tags: [performance]
+tags: [concurrency]
 description: "How Joblet prevents low-priority starvation under strict priority with zero hot-path overhead using heartbeat priority boost and periodic starved removal."
 ---
 Strict priority is a double-edged sword: if high-priority tasks arrive continuously, lower-priority tasks may never run. Many schedulers solve this with timestamps or aging counters checked on every pop, which slows down the hot path for everyone. Joblet keeps the hot path clean and offers three opt-in starvation defenses.

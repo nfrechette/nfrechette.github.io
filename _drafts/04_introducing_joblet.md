@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Introducing Joblet"
-tags: [performance, releases]
+tags: [concurrency, releases]
 description: "Joblet is a portable, header-only C++20 lock-free task scheduler built on a concurrent tree with strict user-space priorities and zero core allocation."
 image: /public/joblet/joblet_banner.jpg
 twitter:
@@ -9,7 +9,7 @@ twitter:
 ---
 I am happy to unveil a new open source C++20 library: [Joblet](https://github.com/nfrechette/joblet) (MIT license). Joblet is a portable, header-only, lock-free task scheduler for real-time applications on 64-bit platforms.
 
-*TL;DR: Most task schedulers use concurrent queues, which struggle to scale to high core counts once you add strict user-space priorities. Inspired by the CppCon talk on Work Contracts, I built a novel lock-free concurrent tree that keeps the hot path small and flat. Joblet is 100% header-only C++20 with zero runtime dependencies and zero core heap allocation. On a 32-thread AMD Zen+ desktop, it reaches **1.36B ops/sec** at steady state, beats a per-priority oneTBB queue baseline by up to **75x**, and cuts oversubscription latency by **73.5x**.*
+*TL;DR: Most task schedulers use concurrent queues, which struggle to scale to high core counts, especially once you add strict user-space priorities. Inspired by the CppCon talk on Work Contracts, I built a novel lock-free concurrent tree that keeps the hot path small and flat. Joblet is 100% header-only C++20 with zero runtime dependencies and zero core heap allocation. On a 32-thread AMD Zen+ desktop, it reaches **1.36B ops/sec** at steady state, beats a per-priority oneTBB queue baseline by up to **75x**, and cuts oversubscription latency by **73.5x**.*
 
 ![Joblet banner](/public/joblet/joblet_banner.jpg){: width="1344" height="756"}
 

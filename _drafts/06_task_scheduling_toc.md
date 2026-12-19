@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "User-Space Task Scheduling: Table of Contents"
-tags: [performance]
+tags: [concurrency]
 toc: "User-Space Task Scheduling"
 description: "A series on user-space task schedulers: from single-threaded event loops and concurrent queues to the lock-free concurrent tree behind Joblet."
 ---

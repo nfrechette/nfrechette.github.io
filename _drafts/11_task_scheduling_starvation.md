@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Task starvation and how to deal with it"
-tags: [performance]
+tags: [concurrency]
 description: "Why tasks starve under strict priorities and LIFO deques, how priority inversion compounds the problem, and practical user-space ways to bound starvation."
 ---
 A fast task scheduler is not enough if some tasks wait forever. Starvation shows up in real-time applications as frozen asset streams, delayed network packets, stalled background saves, or sudden frame hitches when a high-priority task blocks on a starved dependency.

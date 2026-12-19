@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Thread pinning and CPU affinity"
-tags: [performance]
+tags: [concurrency]
 description: "When pinning worker threads to CPU cores or cache clusters helps performance, when it backfires, and how OS schedulers differ across desktop and mobile."
 ---
 Once a user-space task scheduler knows about CPU topology, the next question is whether to pin each worker thread to a specific core, SMT sibling, or cache cluster. Thread pinning can protect L1/L2 locality and make steal masks exact, but it can also hurt badly when you fight the OS scheduler.

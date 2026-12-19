@@ -11,7 +11,9 @@ description: "All posts on Nicholas Frechette's blog, by topic and by year, from
 <ul class="topic-list">
   {% for topic_page in topic_pages %}
   {% assign topic_posts = site.posts | where_exp: "post", "post.tags contains topic_page.topic" %}
+  {% if topic_posts.size > 0 %}
   <li><a href="{{ site.baseurl }}{{ topic_page.url }}">{{ topic_page.title }}</a> <small>{{ topic_posts.size }}</small></li>
+  {% endif %}
   {% endfor %}
 </ul>
 

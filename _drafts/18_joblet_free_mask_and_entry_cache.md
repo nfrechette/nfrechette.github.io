@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: free mask invariant and per-thread entry cache"
-tags: [performance]
+tags: [concurrency]
 description: "How Joblet allocates resident tree slots without a heap allocator using hierarchical free masks, allocation hints, and per-context add and release caches."
 ---
 Joblet performs zero heap allocations in the core tree. Instead, every subtree owns a fixed pool of 4,096 resident slots across 64 leaves, managed lock-free with hierarchical free masks and a per-thread entry cache.

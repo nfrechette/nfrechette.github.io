@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: spill lists, batch add, and 3-bit tags"
-tags: [performance]
+tags: [concurrency]
 description: "How Joblet handles unbounded capacity with local-only spill lists, speeds up bulk submissions with batch add, and packs 3-bit tags into pointers for free."
 ---
 A fixed-capacity tree fails or blocks when a burst of work exceeds its resident slots. Joblet solves this without heap allocation by spilling overflow directly through the intrusive `joblet_t` handle itself -- and also supports batch submissions and zero-storage 3-bit tags.

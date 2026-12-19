@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: work mask invariant and deferred mask clearing"
-tags: [performance]
+tags: [concurrency]
 description: "How Joblet publishes work bottom-up through 64-bit masks, avoids dirtying the root, and defers leaf mask clearing to cut atomic writes on the hot path."
 ---
 The work masks are the heartbeat of the Joblet tree. Every `add` must make work visible to all threads, and every `try_remove` must clear empty bits without losing concurrent arrivals -- all while touching the shared root as rarely as possible.

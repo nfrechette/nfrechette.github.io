@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Task scheduling with concurrent queues"
-tags: [performance]
+tags: [concurrency]
 description: "Comparing single shared queues, per-thread queues with neighbor steal (Silk), and work-steal deques (oneTBB) as core counts grow."
 ---
 Now that we understand how concurrent queues behave under contention, we can look at how real task schedulers assemble them into a multi-threaded runtime.

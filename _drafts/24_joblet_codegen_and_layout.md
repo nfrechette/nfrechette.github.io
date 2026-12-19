@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: hot-path codegen, tail calls, and cache-line layout"
-tags: [performance]
+tags: [concurrency, performance]
 description: "The low-level engineering behind Joblet's hot path: frameless tail calls, the 128-byte false-sharing floor, relaxed walks without RCpc, and multi-ISA dispatch."
 ---
 A clean lock-free algorithm gets you most of the way, but at 10 to 20 nanoseconds per operation, compiler codegen, ABI calling conventions, cache-line layout, and target ISA flags can easily double or halve throughput.

@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "Joblet internals: descent bias, residency bounds, and bulk steal"
-tags: [performance]
+tags: [concurrency]
 description: "How Joblet spreads workers across leaves with flat-index carry stepping, bounds per-leaf residency for fairness, and arms bulk steals under contention."
 ---
 If every thread always picks the lowest set bit (`ctz`) when it descends a bitmask tree, all thieves collide on leaf 0 and slot 0. Joblet breaks that convoy with a lightweight descent bias, bounds how long any worker camps on one leaf, and switches to bulk steals when contention rises.
