@@ -7,7 +7,7 @@ image: /public/joblet/joblet_banner.jpg
 twitter:
   card: summary_large_image
 ---
-I am happy to unveil a new open source C++20 library: [Joblet](https://github.com/nfrechette/joblet) (MIT license). Joblet is a portable, header-only, lock-free task scheduler for real-time applications on 64-bit platforms.
+I am happy to unveil a new open source C++20 library: [Joblet](https://github.com/nfrechette/joblet) ([MIT license](https://github.com/nfrechette/joblet/blob/main/LICENSE)). Joblet is a portable, header-only, lock-free task scheduler for real-time applications on 64-bit platforms.
 
 *TL;DR: Most task schedulers use concurrent queues, which struggle to scale to high core counts, especially once you add strict user-space priorities. Inspired by the CppCon talk on Work Contracts, I built a novel lock-free concurrent tree that keeps the hot path small and flat. Joblet is 100% header-only C++20 with zero runtime dependencies and zero core heap allocation. On a 32-thread AMD Zen+ desktop, it reaches **1.36B ops/sec** at steady state, beats a per-priority oneTBB queue baseline by up to **75x**, and cuts oversubscription latency by **73.5x**.*
 
@@ -73,7 +73,7 @@ I designed Joblet so that you can add it to your engine or codebase with minimal
 
 * **100% header-only C++20:** Add `includes/` to your include path or link `joblet::joblet` in CMake. When you consume Joblet as a CMake subproject, all tests, examples, and optional targets stay off by default.
 * **Zero runtime dependencies:** The core headers rely only on standard C++20 `<bit>` and lock-free 64-bit `std::atomic`. You do not need any of the `external/` submodules to build or ship Joblet.
-* **Portable across 64-bit platforms:** Continuous integration tests Linux (`x64` and `ARM64`), macOS (`ARM64`), Windows (`x64` with MSVC and `clang-cl`), and Android (`ARM64`), plus TSan, ASan, UBSan, and GenMC RC11 model checks.
+* **Portable across 64-bit platforms:** Continuous integration tests Linux (`x64` and `ARM64`), macOS (`ARM64`), Windows (`x64` with MSVC and `clang-cl`), and Android (`ARM64`), plus TSan, ASan, UBSan, and [GenMC](https://github.com/MPI-SWS/genmc) RC11 model checks.
 * **Fast compile times and multi-ISA dispatch when you need them:** Large projects can enable `JOBLET_EXTERN_TEMPLATE` to instantiate each tree type once per binary while hot entry points (`add` and `try_remove`) stay inline in the header. For Android `ARM64` and baseline `x86-64` binaries that must run on old CPUs and still use LSE atomics, RCpc loads, or BMI1/BMI2 on modern cores, an optional compiled target (`joblet::dispatch`) adds load-time ISA dispatch.
 
 In CMake, integration takes two lines:
@@ -124,6 +124,6 @@ On the other hand, Joblet is not an all-in-one task runtime. It does not manage 
 
 ## What comes next
 
-The library is live today at [github.com/nfrechette/joblet](https://github.com/nfrechette/joblet). Try it out, read the examples and benchmark docs, and open an issue if you find a bug or have a workload you want to test.
+The library is live today at [github.com/nfrechette/joblet](https://github.com/nfrechette/joblet), and the documentation site lives at [nfrechette.github.io/joblet](https://nfrechette.github.io/joblet/). Try it out, read the [integration guide](https://github.com/nfrechette/joblet/blob/main/docs/integration.md), the [examples](https://github.com/nfrechette/joblet/blob/main/examples/README.md), and the [benchmark docs](https://github.com/nfrechette/joblet/blob/main/docs/benchmark.md), and [open an issue](https://github.com/nfrechette/joblet/issues) if you find a bug or have a workload you want to test.
 
 In the new series on user-space task schedulers, I will start from the basics, examine how concurrent queues and Work Contracts behave under load, and then break down the exact data structures, bitmasks, and memory-order invariants that make Joblet fast.
