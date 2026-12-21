@@ -40,6 +40,12 @@ defaults:
       image:         /public/apple-touch-icon-precomposed.png
       twitter:
         card:        summary
+  # Give drafts a dateless URL so that editing a draft on a later day does not change its URL.
+  -
+    scope:
+      path:          '_drafts'
+    values:
+      permalink:     /drafts/:title/
 
 # Plugins
 plugins:
