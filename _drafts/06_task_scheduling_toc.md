@@ -9,7 +9,7 @@ Modern CPUs combine heterogeneous cores on mobile and desktop with hundreds of c
 
 In this series, I start from the basics of task dispatch without concurrency, walk through concurrent queues and priority scheduling, and then break down the lock-free concurrent tree I built for [Joblet](https://github.com/nfrechette/joblet).
 
-*Note: Convert each entry below to a `post_url` link as each post moves from `_drafts/` to `_posts/`.*
+*Note: Links will be added below once each post is published.*
 
 ## Table of Contents
 
