@@ -1,0 +1,15 @@
+{%- comment -%}
+  Shows the word count and estimated reading time of include.content at 200 words per minute.
+  Rounded up to the nearest minute, with a minimum of 1 minute.
+{%- endcomment -%}
+{%- assign words = include.content | strip_html | number_of_words -%}
+{%- assign minutes = words | plus: 199 | divided_by: 200 -%}
+{%- if minutes < 1 %}{% assign minutes = 1 %}{% endif -%}
+{%- if words >= 1000 -%}
+  {%- assign words_thousands = words | divided_by: 1000 -%}
+  {%- assign words_remainder = words | modulo: 1000 | prepend: "000" | slice: -3, 3 -%}
+  {%- assign words_text = words_thousands | append: "," | append: words_remainder -%}
+{%- else -%}
+  {%- assign words_text = words -%}
+{%- endif -%}
+{{ words_text }} {% if words == 1 %}word{% else %}words{% endif %} &middot; {{ minutes }} min read{{- "" -}}
