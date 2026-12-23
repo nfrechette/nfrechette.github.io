@@ -7,7 +7,7 @@ description: "A series on user-space task schedulers: from single-threaded event
 ---
 Modern CPUs combine heterogeneous cores on mobile and desktop with hundreds of cores on servers. To keep all those cores busy without kernel overhead, real-time applications rely on user-space task schedulers.
 
-In this series, I start from the basics of task dispatch without concurrency, walk through concurrent queues and priority scheduling, and then break down the lock-free concurrent tree I built for [Joblet](https://github.com/nfrechette/joblet).
+In this series, I start from the basics of task dispatch without concurrency, walk through concurrent queues and priority scheduling, and then break down the lock-free concurrent tree I built for [Joblet](https://github.com/nfrechette/joblet). If you want an overview of the library and its performance results first, read [Introducing Joblet]({% post_url 2026-12-19-introducing_joblet %}).
 
 *Note: Links will be added below once each post is published.*
 

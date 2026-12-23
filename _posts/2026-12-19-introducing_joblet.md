@@ -27,7 +27,7 @@ I was also inspired by a [ClickHouse blog post](https://clickhouse.com/blog/silk
 
 I decided to test a novel form of concurrent tree that keeps the best part of the tree idea while it solves those drawbacks. The experiment worked far better than I anticipated, and it grew into Joblet. Finally, I wrote the library to put maximum control in user hands through the API: instead of a closed runtime that hides policy, Joblet lets your application control memory placement, thread pools, steal order, wake behavior, and dispatch.
 
-To share what I learned along the way, I will start a new blog post series on user-space task schedulers. The series will cover the fundamentals of user-space task dispatch, compare the major designs in the field, and explain how the Joblet tree works in detail.
+To share what I learned along the way, I will start a [new blog post series on user-space task schedulers]({% post_url 2026-12-25-task_scheduling_toc %}). The series will cover the fundamentals of user-space task dispatch, compare the major designs in the field, and explain how the Joblet tree works in detail.
 
 ## Core concepts
 
@@ -126,4 +126,4 @@ On the other hand, Joblet is not an all-in-one task runtime. It does not manage 
 
 The library is live today at [github.com/nfrechette/joblet](https://github.com/nfrechette/joblet), and the documentation site lives at [nfrechette.github.io/joblet](https://nfrechette.github.io/joblet/). Try it out, read the [integration guide](https://github.com/nfrechette/joblet/blob/main/docs/integration.md), the [examples](https://github.com/nfrechette/joblet/blob/main/examples/README.md), and the [benchmark docs](https://github.com/nfrechette/joblet/blob/main/docs/benchmark.md), and [open an issue](https://github.com/nfrechette/joblet/issues) if you find a bug or have a workload you want to test.
 
-In the new series on user-space task schedulers, I will start from the basics, examine how concurrent queues and Work Contracts behave under load, and then break down the exact data structures, bitmasks, and memory-order invariants that make Joblet fast.
+In the [new series on user-space task schedulers]({% post_url 2026-12-25-task_scheduling_toc %}), I will start from the basics, examine how concurrent queues and Work Contracts behave under load, and then break down the exact data structures, bitmasks, and memory-order invariants that make Joblet fast.

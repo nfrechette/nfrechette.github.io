@@ -17,7 +17,7 @@
   {%- if series_index != -2 -%}{%- assign page_series = series -%}{%- break -%}{%- endif -%}
 {%- endfor -%}
 
-{%- if series_index != -2 -%}
+{%- if series_index != -2 and page_series.posts.size > 0 -%}
   {%- assign series_size = page_series.posts.size -%}
   {%- assign previous_index = series_index | minus: 1 -%}
   {%- assign next_index = series_index | plus: 1 -%}
