@@ -7,7 +7,7 @@ image: /public/task_scheduling/preemptive_vs_cooperative.png
 twitter:
   card: summary_large_image
 ---
-Before we add threads, caches, and atomics, it helps to examine task dispatch in its simplest form: one thread with many tasks. That is the foundation for this series on user-space task dispatch and the lock-free tree in [Joblet]({% post_url 2026-12-19-introducing_joblet %}).
+Before we add threads, caches, and atomics, it helps to examine task dispatch in its simplest form: one thread with many tasks. That is the foundation for [this series on user-space task dispatch]({% post_url 2026-12-25-task_scheduling_toc %}) and the lock-free tree in [Joblet]({% post_url 2026-12-19-introducing_joblet %}).
 
 *TL;DR: A single-threaded scheduler needs only a task type, a ready queue, and a dispatch loop. It uses no threads, no locks, and no atomics. Task execution is still **asynchronous** -- a caller submits work now and the loop runs it later -- even without concurrency. Almost every core concept of this series already appears there: strict priorities, cooperative yields, time slices, and starvation. Only the hazard of shared concurrent state is absent until we add a second thread.*
 

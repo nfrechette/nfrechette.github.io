@@ -70,4 +70,5 @@
 
 - title: "User-Space Task Scheduling"
   toc: 2026-12-25-task_scheduling_toc
-  posts: []
+  posts:
+    - 2026-12-26-task_scheduling_no_concurrency

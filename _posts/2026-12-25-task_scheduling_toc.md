@@ -15,7 +15,7 @@ In this series, I start from the basics of task dispatch without concurrency, wa
 
 ### Fundamentals and prior art
 
-* **Task scheduling without concurrency:** How single-threaded event loops and JavaScript promises schedule cooperative work without threads or atomics.
+* **[Task scheduling without concurrency]({% post_url 2026-12-26-task_scheduling_no_concurrency %}):** How single-threaded event loops and JavaScript promises schedule cooperative work without threads or atomics.
 * **How concurrent queues work:** Mutex-based and lock-free queues, ring buffers, cache-line bouncing, ABA hazards, and memory ordering.
 * **Task scheduling with concurrent queues:** Single shared queue, queue per thread with neighbor steal (as in ClickHouse Silk), and work-steal deques (as in oneTBB).
 * **Task scheduling with priorities:** One worker pool per priority versus one pool with per-priority queues, cooperative yielding, and why linear queue scans fail at scale.
