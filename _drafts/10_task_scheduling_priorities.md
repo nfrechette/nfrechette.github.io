@@ -26,6 +26,7 @@ TODO: Match thread count to core count and enforce priorities in user space. Com
 * **One shared queue per priority (`P` queues total):** Contends heavily on every priority that carries real load.
 * **One queue per priority per thread (`T * P` queues total):** Keeps local work fast at low core counts, but an idle worker or a worker looking for higher-priority work must scan across all `T` threads and `P` priorities.
 * Show how `TBB queue per priority` collapses on Zen+ at 32 threads (128 queues to probe) and why even an indexed bitmask (`tbb, queue masked`) still pays shared atomic counters.
+* **Hybrid note (oneTBB `task_arena::priority`):** oneTBB shares one global `market` worker pool across arenas with **3** priority levels (`low`, `normal`, `high`), but isolates each arena's task pools. Cover the downsides: no direct cross-arena stealing, global dispatcher migration and leave-policy overhead, duplicated per-arena `arena_slot` / `task_stream` state, no cheap in-place priority boost, and coarse **3**-level granularity.
 
 ## Cooperative yielding and starvation
 
