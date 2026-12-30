@@ -7,9 +7,9 @@ image: /public/task_scheduling/shared_queue_1p_nc.png
 twitter:
   card: summary_large_image
 ---
-In the [previous post]({% post_url 2026-12-26-task_scheduling_no_concurrency %}), we built a single-threaded task scheduler with no locks and no atomics. Once two or more worker threads push and pop tasks at the same time, that simple ready queue breaks. Most user-space task schedulers in [this series]({% post_url 2026-12-25-task_scheduling_toc %}) sit directly on top of concurrent queues, so their scaling limits start here.
+In the [previous post]({% post_url 2026-12-26-task_scheduling_no_concurrency %}), we built a single-threaded task scheduler with no locks and no atomics. Once two or more worker threads push and pop tasks at the same time, that simple ready queue breaks. Most user-space task schedulers in [this series]({% post_url 2026-12-25-task_scheduling_toc %}) sit directly on top of concurrent queues, so their scale limits start here.
 
-*TL;DR: A mutex-guarded queue is simple and fast when uncontended, but it collapses under lock convoying and OS preemption. A lock-free SPSC ring buffer scales cleanly because each thread writes to its own cache line with zero read-modify-write loops. When multiple producers or multiple consumers share a queue (MPMC), cache-line ownership transfers dominate throughput far more than instruction count. A Chase-Lev work-steal deque reduces that contention for local work, though it still pays a sequential-consistency fence on each pop and atomic contention on steals.*
+*TL;DR: A mutex-guarded queue is simple and fast when uncontended, but it collapses under lock convoys and OS preemption. A lock-free SPSC ring buffer scales cleanly because each thread writes to its own cache line with zero read-modify-write loops. When multiple producers or multiple consumers share a queue (MPMC), cache-line ownership transfers dominate throughput far more than instruction count. A Chase-Lev work-steal deque reduces that contention for local work, though it still pays a sequential-consistency fence on each pop and atomic contention on steals.*
 
 ## Mutex-guarded queues
 
@@ -35,13 +35,13 @@ struct mutex_queue_t
 };
 ```
 
-You can replace the intrusive `ready_queue_t` with a ring buffer or a `std::deque` and keep the same pattern. When one thread calls `push` or `pop` with no competition, a default `std::mutex` is cheap. On modern Linux ([`futex`](https://man7.org/linux/man-pages/man2/futex.2.html)), Windows ([`SRWLOCK`](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks)), and macOS ([`libsystem_pthread`](https://github.com/apple-oss-distributions/libpthread)), the fast path executes one atomic operation in user space and does not enter the OS kernel. That property does not hold for every lock type, however: Windows kernel mutexes (`CreateMutex` / `WaitForSingleObject`) and `RWLock` implementations on some platforms enter the kernel even when uncontended. You must take care when you select a locking primitive.
+You can replace the intrusive `ready_queue_t` with a ring buffer or a `std::deque` and keep the same pattern. When one thread calls `push` or `pop` with no competition, a default `std::mutex` is cheap. On modern Linux ([`futex`](https://man7.org/linux/man-pages/man2/futex.2.html)), Windows ([`SRWLOCK`](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks)), and macOS ([`libsystem_pthread`](https://github.com/apple-oss-distributions/libpthread)), the fast path executes one atomic operation in user space and does not enter the OS kernel. That property does not hold for every lock type, however: Windows kernel mutexes (`CreateMutex` / `WaitForSingleObject`) and `RWLock` implementations on some platforms enter the kernel even when uncontended. Select a lock primitive with care.
 
 The problems start as soon as multiple threads contend for the lock:
 
-* **Lock convoying:** Thread A releases the mutex and the kernel wakes Thread B. Before Thread B runs, Thread C acquires the mutex. Threads wake up, fail to acquire the lock, and go back to sleep while throughput drops sharply.
+* **Lock convoys:** Thread A releases the mutex and the kernel wakes Thread B. Before Thread B runs, Thread C acquires the mutex. Threads wake up, fail to acquire the lock, and go back to sleep while throughput drops sharply.
 * **OS preemption inside the critical section:** The kernel can pause the thread that holds the mutex at any instruction. While that thread waits to run again, every other worker thread stalls at the mutex even though free CPU cores sit idle.
-* **False sharing:** If `lock` and `queue` share the same cache line, a thread that spins on `lock` invalidates the cache line that the owner uses to update `head` and `tail`.
+* **False sharing:** If `lock` and `queue` share one cache line, another thread that executes an atomic RMW on `lock` invalidates the line while the owner updates `head` and `tail`.
 * **Wake-up cost:** A real task pool also needs a way to sleep when empty. A `std::condition_variable` adds a kernel call on sleep and wake-up unless the scheduler guards it carefully.
 
 A mutex-guarded queue is still a good fit when tasks are large and the queue sees few operations per millisecond. For fine-grained tasks that finish in microseconds or less, the lock itself becomes the bottleneck.
@@ -121,21 +121,21 @@ struct spsc_ring_t
 Look closely at the three design choices that make `spsc_ring_t` fast:
 
 1. **Separate cache lines:** `alignas(k_false_sharing_size)` puts `head` and `tail` on distinct cache-line regions. `k_false_sharing_size` takes [`std::hardware_destructive_interference_size`](https://en.cppreference.com/w/cpp/thread/hardware_destructive_interference_size) (from `<new>` in C++17) with a **128-byte** floor, the same constant that [Joblet](https://github.com/nfrechette/joblet/blob/main/docs/details/cache_line_padding.md) uses. Only the producer writes `tail`, and only the consumer writes `head`.
-   - **Why pad wider than one cache line?** Hardware prefetchers often fetch adjacent cache lines as a pair. On x86-64, a coherence line is **64 bytes**, but the adjacent-line prefetcher pulls in the neighboring 64-byte line with it, so two writers interfere at **128-byte** granularity. Yet several x86-64 toolchains (such as MSVC and `clang-cl` on Zen+) set `std::hardware_destructive_interference_size` to **64**. The **128-byte** floor covers the most common hardware (64-byte lines with adjacent prefetch on x86-64) without relying on the toolchain constant.
-   - **Apple Silicon:** The coherence line is **128 bytes**, and Apple Clang sets `std::hardware_destructive_interference_size` to **256 bytes** (twice the cache line). When you compile with Apple Clang, `k_false_sharing_size` becomes **256**. A regular Clang or GCC build targeting arm64 can report a smaller value, so **128 bytes** may not leave room for adjacent prefetch on Apple Silicon if the toolchain constant is wrong.
+   - **Why pad wider than one cache line?** Hardware prefetchers often fetch adjacent cache lines as a pair. On x86-64, a coherence line is **64 bytes**, but the adjacent-line prefetcher pulls in the adjacent 64-byte line with it, so two writers interfere at **128-byte** granularity. Yet several x86-64 toolchains (such as MSVC and `clang-cl` on Zen+) set `std::hardware_destructive_interference_size` to **64**. The **128-byte** floor covers the most common hardware (64-byte lines with adjacent prefetch on x86-64) and does not rely on the toolchain constant.
+   - **Apple Silicon:** The coherence line is **128 bytes**, and Apple Clang sets `std::hardware_destructive_interference_size` to **256 bytes** (twice the cache line). With Apple Clang, `k_false_sharing_size` becomes **256**. A regular Clang or GCC build that targets arm64 can report a smaller value. In that case, **128 bytes** may not cover adjacent prefetch on Apple Silicon.
 2. **Cached peer indices:** The producer keeps a local `cached_head`, and the consumer keeps a local `cached_tail`. Neither thread reads the other thread's cache line unless the queue appears full or empty.
 3. **Zero read-modify-write instructions:** Every access is a plain atomic load or store. There is no `fetch_add` and no compare-exchange loop.
 
 Why is `acquire`/`release` memory order sufficient here?
 
-* In `try_push`, the producer writes `slots[t & k_mask]` before it stores `tail + 1U` with `std::memory_order_release`. That release store stops the compiler and CPU from moving the slot write after the `tail` update.
+* In `try_push`, the producer writes `slots[t & k_mask]` before it stores `tail + 1U` with `std::memory_order_release`. That release store forces the slot write to finish before the `tail` update.
 * In `try_pop`, the consumer loads `tail` with `std::memory_order_acquire` before it reads `slots[h & k_mask]`. When the consumer observes the new `tail`, it also observes the data that the producer wrote into that slot.
 * The same pair works in reverse: `head.store(..., release)` guarantees that the consumer finishes its read before the producer reuses the slot after `head.load(acquire)`.
 * Each thread loads its own index with `std::memory_order_relaxed` because no other thread modifies it.
 
 On x86-64, these `acquire` loads and `release` stores compile to regular `mov` instructions. On Arm64, they compile to `ldar` and `stlr` instructions without a full barrier.
 
-*Side note: An SPSC ring buffer is also wait-free on `try_push` and `try_pop`. Each call executes a bounded number of instructions and never loops waiting on another thread.*
+*Side note: An SPSC ring buffer is also wait-free on `try_push` and `try_pop`. Each call executes a bounded number of instructions and never loops while it waits for another thread.*
 
 ## MPSC and MPMC queues
 
@@ -240,9 +240,9 @@ Each slot advances through a clear state machine:
 
 * At initialization, slot `i` has `seq == i`.
 * A producer checks whether `seq == pos`. If it matches, the producer claims `pos` with a CAS on `tail`, writes `slot.data`, and publishes `seq = pos + 1U` with `release`.
-* A consumer checks whether `seq == pos + 1U`. If it matches, the consumer claims `pos` with a CAS on `head`, reads `slot.data`, and publishes `seq = pos + Capacity` with `release` so that the next wraparound producer can reuse the slot.
+* A consumer checks whether `seq == pos + 1U`. If it matches, the consumer claims `pos` with a CAS on `head` and reads `slot.data`. It then publishes `seq = pos + Capacity` with `release` so that the next producer can reuse the slot.
 
-This design is compact and lock-free, but it has two real costs. First, every push and pop touches both a global index (`tail` or `head`) and the slot's cache line. Second, if the OS preempts a producer right after the CAS on `tail` succeeds and before it stores `seq = pos + 1U`, consumers cannot pass that slot until the producer resumes. Other threads that pop from the queue see the slot as not ready even though later slots may already hold data.
+This design uses no OS locks and returns without a spin loop when blocked, but it has real costs. First, every push and pop touches both a global index (`tail` or `head`) and the slot's cache line. Adjacent 16-byte `slot_t` entries also share a cache line, which adds false sharing between neighboring slots. Second, the OS can preempt a producer after its CAS on `tail` succeeds and before it stores `seq = pos + 1U`. Consumers cannot pass that slot until the producer resumes, even if later slots already hold data.
 
 ### Unbounded linked MPMC queues
 
@@ -253,38 +253,38 @@ The classic lock-free linked queue is the [**Michael-Scott queue**](https://www.
 1. Link the new node onto `tail->next`.
 2. Advance `tail` to point to the new node.
 
-Because a thread can be preempted between step 1 and step 2, every thread that sees `tail->next != nullptr` helps advance `tail` before it retries its own operation. That cooperation guarantees system-wide forward progress.
+Because the OS can preempt a thread between step 1 and step 2, every thread that sees `tail->next != nullptr` helps advance `tail` before it retries its own operation. That cooperation guarantees system-wide forward progress.
 
-Per-node allocation and pointer hops hurt cache locality, so production libraries often group items into fixed-size blocks. Segmented queues (such as [`tbb::concurrent_queue`](https://spec.oneapi.io/versions/latest/elements/oneTBB/source/containers/concurrent_queue.html) in oneTBB) link arrays of items instead of single nodes. That reduces allocator traffic and spreads contention across multiple sub-queues inside the same container.
+Per-node allocation and pointer hops hurt cache locality, so production libraries often group items into fixed-size blocks. Segmented queues (such as [`tbb::concurrent_queue`](https://spec.oneapi.io/versions/latest/elements/oneTBB/source/containers/concurrent_queue.html) in oneTBB) link arrays of items instead of single nodes. That reduces allocator traffic and spreads contention across multiple sub-queues inside the same container. Note that `tbb::concurrent_queue` uses internal ticket spin-waits inside each sub-queue rather than pure lock-free CAS, so heavy contention triggers backoff yields.
 
 ### The ABA problem and memory reclamation
 
 Linked lock-free queues introduce two hazards that do not exist in a fixed ring buffer:
 
-* **The ABA problem:** Suppose a Michael-Scott queue holds dummy node `D1` (`0x100`) followed by `N1` (`0x200`) and `N2` (`0x300`). Thread A reads `head == 0x100` and `next = 0x200`, then the OS preempts it before its CAS. Thread B dequeues `N1` (frees `0x100`) and `N2` (frees `0x200`), enqueues a new node `M1` that reuses address `0x100`, dequeues `M1` (so `head` points to `0x100` again), and enqueues `M2` (`0x400`). Thread A wakes up and runs `compare_exchange(head, 0x100, 0x200)`. Because `head` equals `0x100` again, the CAS succeeds, points `head` at the freed node `0x200`, and loses `M2`.
+* **The ABA problem:** Suppose a Michael-Scott queue holds dummy node `D1` (`0x100`), then `N1` (`0x200`), then `N2` (`0x300`). Thread A reads `head == 0x100` and `next = 0x200`, then the OS preempts it before its CAS. Thread B dequeues `N1` (frees `0x100`) and `N2` (frees `0x200`), then enqueues `M1` at reused address `0x100`. Thread B dequeues `M1` (so `head` points to `0x100` again) and enqueues `M2` (`0x400`). Thread A wakes up and runs `compare_exchange(head, 0x100, 0x200)`. Because `head` equals `0x100` again, the CAS succeeds, points `head` at freed node `0x200`, and loses `M2`.
 * **Safe memory reclamation:** Thread A cannot even read `D1->next` safely if Thread B might dequeue and `delete D1` at the exact same moment. In C++, there is no built-in garbage collector to keep `D1` alive until Thread A finishes its read.
 
 ![Three-step timeline diagram showing the ABA problem in a Michael-Scott FIFO queue when Thread B drains and refills the queue to reuse address 0x100 at head, causing Thread A's CAS to point head at freed memory 0x200](/public/task_scheduling/aba_problem.png){: width="1280" height="640"}
 
-Libraries solve these hazards in one of several ways:
+Libraries address these hazards in one of several ways:
 
-* **Tagged pointers:** Pair each pointer with a monotonic version counter (via double-width CAS or unused high address bits) so that a reused address does not match an old tag.
-* [**Hazard pointers:**](https://doi.org/10.1109/TPDS.2004.8) Each thread publishes the node addresses that it currently reads in a small array. A thread defers `delete` on a popped node until no hazard pointer lists it.
-* **Epoch-based reclamation (EBR):** Threads advance through global epochs and free retired nodes only after every thread has moved past the epoch in which the node was unlinked.
-* **Intrusive caller-owned storage:** Require the caller to own the node lifetime (and not free nodes while the queue can still reach them), which removes dynamic allocation from the queue itself.
+* **Tagged pointers:** Pair each pointer with a monotonic version counter (via double-width CAS or unused high address bits). This fixes ABA on the CAS, but it does not keep `D1->next` mapped against use-after-free.
+* [**Hazard pointers:**](https://doi.org/10.1109/TPDS.2004.8) Each thread publishes the node addresses that it currently reads in a small array. A thread defers `delete` on a popped node until no hazard pointer lists it, which prevents both ABA and use-after-free.
+* **Epoch-based reclamation (EBR):** Threads advance through global epochs. A thread frees retired nodes only after every thread has passed the epoch in which a thread unlinked the node, which prevents both ABA and use-after-free.
+* **Intrusive caller-owned storage:** Require the caller to own the node lifetime. This removes dynamic allocation from the queue, and it avoids both hazards when the caller defers node reuse until no thread can still reach the node.
 
 All of these solutions add extra instructions, atomic writes, or deferred-free state on top of the queue operations.
 
 ## Why cache-line bouncing limits throughput
 
-On paper, a lock-free `fetch_add` or `compare_exchange` looks tiny -- just one or two instructions. On a multi-core CPU, instruction count is almost never the bottleneck for a shared queue. **Cache-line ownership** is.
+By instruction count, a lock-free `fetch_add` or `compare_exchange` looks tiny -- just one or two instructions. On a multi-core CPU, instruction count is almost never the bottleneck for a shared queue. **Cache-line ownership** is.
 
 Modern CPUs keep per-core caches coherent with a protocol such as MESI (or MOESI). For a full treatment of caches and coherence, see Ulrich Drepper's [*What Every Programmer Should Know About Memory*](https://people.freebsd.org/~lstewart/articles/cpumemory.pdf). Each cache line sits in one of four primary states on each core:
 
 * **Modified (M):** This core holds the only valid copy, and it has written new data that is not yet in main memory.
 * **Exclusive (E):** This core holds the only valid copy, and it matches main memory.
 * **Shared (S):** Multiple cores hold clean, read-only copies of the line.
-* **Invalid (I):** This core's copy is stale and cannot be read.
+* **Invalid (I):** This core's copy is stale and the core cannot read it.
 
 ![Diagram of MESI cache coherence showing the Modified, Exclusive, Shared, and Invalid states on the left, and two cores bouncing the tail cache line back and forth between M and I on every CAS on the right](/public/task_scheduling/mesi_coherence.png){: width="1280" height="640"}
 
@@ -292,7 +292,7 @@ Reads from a line in **Shared** state are fast because every core can keep its o
 
 That transfer cost grows rapidly with physical distance on the chip:
 
-* **Same L3 cluster (desktop cores or SMT siblings):** Tens of cycles per ownership handoff.
+* **Same L3 cluster (cores that share one L3 cache, such as an AMD CCX or an Apple cluster):** Tens of cycles per ownership handoff.
 * **Cross-cluster or cross-die (for example, between AMD CCDs or Apple P/E clusters):** Often a hundred cycles or more.
 * **Cross-socket (multi-socket servers):** Hundreds of cycles across the inter-socket link.
 
@@ -301,17 +301,17 @@ Now look at what happens to an MPMC queue under load:
 * In `mpmc_ring_t`, every producer executes a CAS on `tail`. Even if 32 cores have completely independent tasks, they all fight for exclusive ownership of the single cache line that holds `tail`.
 * Every consumer executes a CAS on `head`. Again, all 32 cores serialize on one cache line.
 * When a `compare_exchange_weak` fails, the core reloads the cache line, pulls it back to Shared state, and tries another write to pull it to Modified state again. That retry storm wastes interconnect bandwidth and does zero useful work.
-* When we place `alignas(k_false_sharing_size)` between `head` and `tail`, producers do not collide with consumers, **but it cannot stop producers from colliding with each other or consumers from colliding with each other.**
+* `alignas(k_false_sharing_size)` between `head` and `tail` stops collisions between producers and consumers. **It cannot stop collisions between producers or between consumers.**
 
-Under heavy contention, a lock-free queue can actually be **slower** than a well-tuned mutex queue that parks threads that wait instead of hammering the cache line. No matter how few instructions the fast path has, a single shared cache line puts a hard ceiling on total operations per second.
+Under heavy contention, a lock-free queue can actually be **slower** than a well-tuned mutex queue that parks threads that wait instead of repeated writes to the cache line. No matter how few instructions the fast path has, a single shared cache line sets a hard limit on total operations per second.
 
-We can see this collapse directly in the [Joblet benchmark suite](https://github.com/nfrechette/joblet/blob/main/docs/benchmarks/scaling.md#one-producer-n-consumers). One producer fills a batch of items, and then N consumers drain that single shared `tbb::concurrent_queue` together. With **1** consumer, the queue delivers **97.8M** ops/s on Apple M1 Max and **97.2M** ops/s on AMD Zen+. The moment a **second** consumer joins, throughput collapses to **15.6M** ops/s on M1 Max (**6.3x** slower) and **24.7M** ops/s on Zen+ (**3.9x** slower). By **7** consumers on M1 Max, it drops **25.1x** to **3.9M** ops/s. By **31** consumers on Zen+, it drops **12.7x** to **7.64M** ops/s. In one 32-thread round on Windows, it fell even further to **0.029M** ops/s because TBB's internal backoff called `SwitchToThread` (`NtDelayExecution`) millions of times and left workers off-CPU waiting on the producer.
+We can see this collapse directly in the [Joblet benchmark suite](https://github.com/nfrechette/joblet/blob/main/docs/benchmarks/scaling.md#one-producer-n-consumers). One producer fills a batch of items, and then N consumers drain that single shared `tbb::concurrent_queue` together. With **1** consumer, the queue delivers **97.8M** ops/s on Apple M1 Max and **97.2M** ops/s on AMD Zen+. As soon as a **second** consumer joins, throughput collapses to **15.6M** ops/s on M1 Max (**6.3x** slower) and **24.7M** ops/s on Zen+ (**3.9x** slower). By **7** consumers on M1 Max, it drops **25.1x** to **3.9M** ops/s. By **31** consumers on Zen+ (**32** threads total), it drops **12.7x** to **7.64M** ops/s. In one collapsed round at **31** consumers on Windows, it fell even further to **0.029M** ops/s. TBB's internal ticket backoff called `SwitchToThread` (`NtDelayExecution`) millions of times and left consumers off-CPU while they waited on other consumers.
 
 ![Side-by-side bar chart showing a single shared tbb::concurrent_queue collapsing with 1 producer and N consumers on Apple M1 Max (97.8M to 3.9M ops/s) and AMD Zen+ 2950X (97.2M to 7.64M ops/s)](/public/task_scheduling/shared_queue_1p_nc.png){: width="1280" height="640"}
 
 ## Work-steal deques (Chase-Lev)
 
-If a single shared queue serializes all threads on `head` and `tail`, the natural next step is to give each thread its own queue. The most famous data structure for that role is the [**Chase-Lev work-steal deque**](https://doi.org/10.1145/1073970.1073974) (double-ended queue).
+If a single shared queue serializes all threads on `head` and `tail`, the next step is to give each thread its own queue. The most widely used data structure for that role is the [**Chase-Lev work-steal deque**](https://doi.org/10.1145/1073970.1073974) (double-ended queue).
 
 A Chase-Lev deque splits ownership asymmetrically:
 
@@ -322,7 +322,7 @@ For fork/join workloads, this matches both the hardware and the algorithm. When 
 
 ![Diagram of a Chase-Lev work-steal deque showing thieves stealing FIFO from top with CAS, the owner pushing and popping LIFO at bottom without CAS when t < b, and the three operation summaries](/public/task_scheduling/chase_lev_deque.png){: width="1280" height="640"}
 
-Here is a simplified fixed-capacity sketch that follows the memory-ordering proof from Le et al. (2013), [*Correct and Efficient Work-Stealing for Weak Memory Models*](https://www.di.ens.fr/~zappa/readings/ppopp13.pdf):
+Here is a simplified fixed-capacity sketch that follows the memory-order proof from Le et al. (2013), [*Correct and Efficient Work-Stealing for Weak Memory Models*](https://www.di.ens.fr/~zappa/readings/ppopp13.pdf):
 
 ```cpp
 template <typename T, size_t Capacity>
@@ -356,19 +356,18 @@ struct chase_lev_deque_t
 
         if (t <= b)
         {
-            out = buffer[b & k_mask].load(std::memory_order_relaxed);
+            const T item = buffer[b & k_mask].load(std::memory_order_relaxed);
             if (t == b)
             {
                 // Last item in the deque: race with thieves on top.
-                if (!top.compare_exchange_strong(t, t + 1,
-                                                 std::memory_order_seq_cst,
-                                                 std::memory_order_relaxed))
-                {
-                    bottom.store(b + 1, std::memory_order_relaxed);
-                    return false;
-                }
+                const bool won = top.compare_exchange_strong(t, t + 1,
+                                                             std::memory_order_seq_cst,
+                                                             std::memory_order_relaxed);
                 bottom.store(b + 1, std::memory_order_relaxed);
+                if (!won)
+                    return false;
             }
+            out = item;
             return true;
         }
 
@@ -385,12 +384,13 @@ struct chase_lev_deque_t
 
         if (t < b)
         {
-            // Speculative read: if the CAS below fails, out is discarded.
-            out = buffer[t & k_mask].load(std::memory_order_relaxed);
+            // Speculative read: if the CAS below fails, item is discarded.
+            const T item = buffer[t & k_mask].load(std::memory_order_relaxed);
             if (!top.compare_exchange_strong(t, t + 1,
                                              std::memory_order_seq_cst,
                                              std::memory_order_relaxed))
                 return false;
+            out = item;
             return true;
         }
 
@@ -404,34 +404,34 @@ Look at why this deque stays fast when local work is plentiful:
 * `push` writes to `buffer` and publishes `bottom + 1` with a `release` fence and **zero** atomic RMW instructions.
 * `try_pop` decrements `bottom` and checks `top`. As long as two or more items remain (`t < b`), the owner pops locally with **zero** CAS instructions.
 * Only when **1** item remains (`t == b`) does the owner execute a CAS on `top` to break a possible tie with a thief.
-* `buffer` holds `std::atomic<T>` slots (typically a task pointer) so that a thief's speculative load does not trigger a C++ data race if the owner pops and overwrites that slot at the same time.
+* `buffer` holds `std::atomic<T>` slots (typically a task pointer). That avoids a C++ data race if a thief reads speculatively while the owner pops and overwrites the slot.
 
-*Side note: A production Chase-Lev deque also grows dynamically. When the array fills up, the owner allocates a double-size array, copies the live entries, swaps an atomic array pointer, and keeps old arrays alive in a retired list until no thief can still read them.*
+*Side note: A production Chase-Lev deque also grows dynamically. When the array fills up, the owner allocates a double-size array and copies the live entries. It then swaps an atomic array pointer and keeps old arrays in a retired list until no thief can still read them.*
 
 Chase-Lev is not free, however:
 
-* `try_pop` still executes a `std::memory_order_seq_cst` fence on every single pop. That fence ensures that the owner's decrement of `bottom` and the thief's increment of `top` cannot both miss each other on weak memory models (and it prevents store-load reordering on x86-64).
+* `try_pop` still executes a `std::memory_order_seq_cst` fence on every pop. That fence ensures that the owner's decrement of `bottom` and the thief's increment of `top` cannot both miss each other on weak memory models. It also prevents store-load reordering on x86-64.
 * When thieves show up, `top` bounces across cores just like `head` in an MPMC queue. When a deque holds only a few items, thieves frequently lose the CAS and retry elsewhere.
-* **Abandoning FIFO sacrifices fairness:** Chase-Lev reduces contention when steals are occasional specifically by letting the owner pop LIFO at `bottom` while thieves steal FIFO from `top`. That split keeps the owner off the contended `top` line, **but the structure is no longer FIFO and no longer fair.** If resident tasks keep pushing follow-up work onto their own deque, older tasks sit at `top` and can starve unless a thief happens to take them. Chase-Lev gives you **no built-in tool** to enforce fairness, so the scheduler must add a separate mechanism outside the deque.
+* **When a deque drops FIFO, it sacrifices fairness:** Chase-Lev reduces contention when steals are occasional because it lets the owner pop LIFO at `bottom` while thieves steal FIFO from `top`. That split keeps the owner off the contended `top` line, **but the structure is no longer FIFO and no longer fair.** If resident tasks push follow-up work onto their own deque repeatedly, older tasks sit at `top` and can starve until a thief takes them. Chase-Lev gives you **no built-in tool** to enforce fairness, so the scheduler must add a separate mechanism outside the deque.
 
-You do not strictly have to modify the deque itself to restore fairness, because `try_steal()` already exposes the oldest item at `top`. For example, the owner can call `try_steal()` on its own deque after every `N` local pops, cap how many times a resident task re-pushes to `bottom`, or route starvation-sensitive work into a separate FIFO side queue (as oneTBB does with its FIFO `task_stream`). Each option trades away part of what made Chase-Lev fast: either the owner pays a CAS on the contended `top` cache line, or the runtime maintains a second structure outside the deque.
+You do not strictly have to modify the deque itself to restore fairness, because `try_steal()` already exposes the oldest item at `top`. For example, the owner can call `try_steal()` on its own deque after every `N` local pops, or cap how many times a resident task re-pushes to `bottom`. Alternatively, the scheduler can route starvation-sensitive work into a separate FIFO side queue (as oneTBB does with its FIFO `task_stream`). Each option trades away part of what made Chase-Lev fast. Either the owner pays a CAS on the contended `top` cache line, or the runtime maintains a second structure outside the deque.
 
-I measured all three structures from this post (`mutex_queue_t`, `mpmc_ring_t`, and `chase_lev_deque_t`) on an Apple M1 Max with a persistent consumer pool (`500` batches of `2048` items, best of `3` rounds, `k_false_sharing_size = 256` bytes):
+I measured all three structures from this post (`mutex_queue_t`, `mpmc_ring_t`, and `chase_lev_deque_t`) on an Apple M1 Max with a persistent consumer pool. Each run drained **500** batches of **2048** items (best of **3** rounds, `k_false_sharing_size = 256` bytes):
 
 ![Grouped bar chart comparing mutex_queue, mpmc_ring, and chase_lev try_steal on Apple M1 Max across 1 to 7 consumers, plus a callout for Chase-Lev owner try_pop at 772.3 M ops/s](/public/task_scheduling/queue_compare_m1_max.png){: width="1280" height="640"}
 
 * With **1** consumer and no thieves, the owner's local `try_pop` reaches **772.3M** ops/s -- **7.8x** faster than a single thief that steals from `top` (**99.2M** ops/s).
 * With **1** consumer, `mpmc_ring_t` leads at **242.4M** ops/s because it avoids both the mutex lock and the `seq_cst` fence on `try_steal`.
-* From **2** to **7** consumers, **`mutex_queue_t` beats both lock-free designs** (**24.6M** vs **4.1M** and **4.2M** ops/s at **7** consumers -- **5.8x to 6.0x** faster). Both lock-free structures serialize on one cache line and waste bandwidth on failed CAS retries.
+* From **2** to **7** consumers, **`mutex_queue_t` beats both lock-free designs** (**24.6M** vs **4.1M** and **4.2M** ops/s at **7** consumers -- **5.8x to 6.0x** faster). Both lock-free structures serialize on one cache line and waste bandwidth on failed CAS retries. On macOS, a default `std::mutex` is barge-friendly and parks threads that wait, so one consumer can pop a burst of items in L1 cache instead of fighting 6 cores on every pop.
 
 ## Key takeaways
 
 Every limit in this post shows up directly in the design of [Joblet]({% post_url 2026-12-19-introducing_joblet %}):
 
-* **Cache-line contention beats instruction count:** Swapping a mutex for a CAS loop is not enough. From **2** to **7** consumers on M1 Max, `mutex_queue_t` beat both lock-free designs because it avoided retry storms. A scalable structure must reduce shared-line contention itself, which is why Joblet partitions work across subtrees and enforces `k_false_sharing_size` with a **128-byte** floor.
-* **Strict FIFO and LIFO force every thread through one endpoint:** Both `head` and `tail` (and `top` on a deque) become hot choke points. Joblet drops both FIFO and LIFO ordering and tracks ready work with hierarchical **64-bit** bitmasks instead.
-* **Linked queues pay for allocation, ABA, and reclamation:** Joblet uses intrusive, caller-owned `joblet_t` handles with zero heap allocation on the hot path, so it needs no tagged pointers, hazard pointers, or epoch-based reclamation.
-* **One-item stealing collapses under 1P:NC handoff:** At **7** consumers on M1 Max, `mpmc_ring_t` (**4.1M** ops/s), `chase_lev_deque_t` steal (**4.2M** ops/s), and `tbb::concurrent_queue` (**3.9M** ops/s) all hit the same floor. Joblet uses bulk steal to move up to **32** items in one RMW and break the consumer convoy.
-* **Plain queues do not give strict priorities:** Adding priorities on top of queues forces a scheduler to multiply the number of queues. Joblet encodes priorities directly in per-priority root masks.
+* **Cache-line contention beats instruction count:** To replace a mutex with a CAS loop is not enough. From **2** to **7** consumers on M1 Max, `mutex_queue_t` beat both lock-free designs because it avoided retry storms. A scalable structure must reduce shared-line contention itself, which is why Joblet partitions work across subtrees and enforces `k_false_sharing_size` with a **128-byte** floor.
+* **Strict FIFO and LIFO force every thread through one endpoint:** Both `head` and `tail` (and `top` on a deque) become hot contention points. Joblet drops both FIFO and LIFO order and tracks ready work with hierarchical **64-bit** bitmasks instead.
+* **Linked queues pay for allocation, ABA, and reclamation:** Joblet uses intrusive, caller-owned `joblet_t` handles with zero heap allocation on the hot path. Its hot path indexes fixed slots via bitmasks rather than pointer-CAS linked lists, and its cold spill path drains with a single `exchange`. That avoids tagged pointers, hazard pointers, and epoch-based reclamation.
+* **One-item steal collapses under 1P:NC handoff:** At **7** consumers on M1 Max, `mpmc_ring_t` (**4.1M** ops/s), `chase_lev_deque_t` steal (**4.2M** ops/s), and `tbb::concurrent_queue` (**3.9M** ops/s) all hit the same floor. Joblet uses bulk steal to move up to **32** items in one RMW and break the consumer convoy.
+* **Plain queues do not give strict priorities:** To add priorities on top of queues forces a scheduler to multiply the number of queues. Joblet encodes priorities directly in per-priority root masks.
 
-Once we know how each queue behaves under contention, the trade-offs of a full scheduler become clear. In the next post, we will assemble these building blocks into three real-world designs: a single shared queue, per-thread queues with neighbor steal (as in ClickHouse Silk), and work-stealing task pools (as in oneTBB).
+Once we know how each queue behaves under contention, the trade-offs of a full scheduler become clear. In the next post, we assemble these components into three real-world designs. They are a single shared queue, per-thread queues with neighbor steal (as in ClickHouse Silk), and work-steal task pools (as in oneTBB).
