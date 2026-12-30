@@ -412,7 +412,9 @@ Chase-Lev is not free, however:
 
 * `try_pop` still executes a `std::memory_order_seq_cst` fence on every single pop. That fence ensures that the owner's decrement of `bottom` and the thief's increment of `top` cannot both miss each other on weak memory models (and it prevents store-load reordering on x86-64).
 * When thieves show up, `top` bounces across cores just like `head` in an MPMC queue. When a deque holds only a few items, thieves frequently lose the CAS and retry elsewhere.
-* LIFO local order can starve older tasks if resident tasks keep pushing follow-up work onto their own deque.
+* **Abandoning FIFO sacrifices fairness:** Chase-Lev reduces contention when steals are occasional specifically by letting the owner pop LIFO at `bottom` while thieves steal FIFO from `top`. That split keeps the owner off the contended `top` line, **but the structure is no longer FIFO and no longer fair.** If resident tasks keep pushing follow-up work onto their own deque, older tasks sit at `top` and can starve unless a thief happens to take them. Chase-Lev gives you **no built-in tool** to enforce fairness, so the scheduler must add a separate mechanism outside the deque.
+
+You do not strictly have to modify the deque itself to restore fairness, because `try_steal()` already exposes the oldest item at `top`. For example, the owner can call `try_steal()` on its own deque after every `N` local pops, cap how many times a resident task re-pushes to `bottom`, or route starvation-sensitive work into a separate FIFO side queue (as oneTBB does with its FIFO `task_stream`). Each option trades away part of what made Chase-Lev fast: either the owner pays a CAS on the contended `top` cache line, or the runtime maintains a second structure outside the deque.
 
 I measured all three structures from this post (`mutex_queue_t`, `mpmc_ring_t`, and `chase_lev_deque_t`) on an Apple M1 Max with a persistent consumer pool (`500` batches of `2048` items, best of `3` rounds, `k_false_sharing_size = 256` bytes):
 
@@ -421,5 +423,15 @@ I measured all three structures from this post (`mutex_queue_t`, `mpmc_ring_t`, 
 * With **1** consumer and no thieves, the owner's local `try_pop` reaches **772.3M** ops/s -- **7.8x** faster than a single thief that steals from `top` (**99.2M** ops/s).
 * With **1** consumer, `mpmc_ring_t` leads at **242.4M** ops/s because it avoids both the mutex lock and the `seq_cst` fence on `try_steal`.
 * From **2** to **7** consumers, **`mutex_queue_t` beats both lock-free designs** (**24.6M** vs **4.1M** and **4.2M** ops/s at **7** consumers -- **5.8x to 6.0x** faster). Both lock-free structures serialize on one cache line and waste bandwidth on failed CAS retries.
+
+## Key takeaways
+
+Every limit in this post shows up directly in the design of [Joblet]({% post_url 2026-12-19-introducing_joblet %}):
+
+* **Cache-line contention beats instruction count:** Swapping a mutex for a CAS loop is not enough. From **2** to **7** consumers on M1 Max, `mutex_queue_t` beat both lock-free designs because it avoided retry storms. A scalable structure must reduce shared-line contention itself, which is why Joblet partitions work across subtrees and enforces `k_false_sharing_size` with a **128-byte** floor.
+* **Strict FIFO and LIFO force every thread through one endpoint:** Both `head` and `tail` (and `top` on a deque) become hot choke points. Joblet drops both FIFO and LIFO ordering and tracks ready work with hierarchical **64-bit** bitmasks instead.
+* **Linked queues pay for allocation, ABA, and reclamation:** Joblet uses intrusive, caller-owned `joblet_t` handles with zero heap allocation on the hot path, so it needs no tagged pointers, hazard pointers, or epoch-based reclamation.
+* **One-item stealing collapses under 1P:NC handoff:** At **7** consumers on M1 Max, `mpmc_ring_t` (**4.1M** ops/s), `chase_lev_deque_t` steal (**4.2M** ops/s), and `tbb::concurrent_queue` (**3.9M** ops/s) all hit the same floor. Joblet uses bulk steal to move up to **32** items in one RMW and break the consumer convoy.
+* **Plain queues do not give strict priorities:** Adding priorities on top of queues forces a scheduler to multiply the number of queues. Joblet encodes priorities directly in per-priority root masks.
 
 Once we know how each queue behaves under contention, the trade-offs of a full scheduler become clear. In the next post, we will assemble these building blocks into three real-world designs: a single shared queue, per-thread queues with neighbor steal (as in ClickHouse Silk), and work-stealing task pools (as in oneTBB).
