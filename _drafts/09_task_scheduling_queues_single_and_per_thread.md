@@ -176,4 +176,4 @@ Every scheduler-level limit in this post maps directly to a design choice in [Jo
 * **Victim locks and LIFO starvation lead to lock-free descent with explicit fairness:** Joblet avoids pool locks that stall threads under preemption. It controls fairness with residency bounds and priority boost and does not depend on steals to drain older tasks from a LIFO pool.
 * **Priority limits in flat queues lead to per-priority root masks:** Joblet encodes strict priorities inside one shared tree and does not isolate task pools across separate arenas.
 
-In the next post, we will look closely at how schedulers try to add user-space priorities on top of flat queues -- and why that breaks down as core counts grow.
+In the next post, we will look at Work Contracts -- a non-queue scheduler that replaces flat queues with a concurrent signal tree.

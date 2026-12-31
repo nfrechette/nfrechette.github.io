@@ -10,7 +10,7 @@ After we saw why flat per-priority queues struggle at high core counts, we can l
 
 ## Inspiration from Work Contracts -- and what had to change
 
-TODO: Recap [Work Contracts](https://github.com/buildingcpp/work_contract) and its signal tree:
+TODO: Briefly recap [Work Contracts](https://github.com/buildingcpp/work_contract) and link back to the earlier post in this series:
 
 * Right insight: logarithmic tree search replaces linear queue scans.
 * Key drawbacks we had to solve: no priority support, fixed capacity that fails when full, dirty root counters updated on every add and remove, and indirect dispatch through `std::function`.
