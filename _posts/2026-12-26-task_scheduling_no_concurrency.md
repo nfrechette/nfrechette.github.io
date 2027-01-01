@@ -253,4 +253,4 @@ The concepts from this post carry forward unchanged into concurrent schedulers:
 * Cooperative yield points and bounded execution time.
 * Starvation from endless high-priority work.
 
-What changes is the **cost and correctness of the ready queue itself**. Once multiple threads push and pop concurrently, a plain pointer swap is no longer safe. The next post shows how concurrent queues solve those races with mutexes, atomics, ring buffers, and memory ordering. It also explains why cache-line ownership quickly becomes the real performance limit.
+What changes is the **cost and correctness of the ready queue itself**. Once multiple threads push and pop concurrently, a plain pointer swap is no longer safe. [The next post]({% post_url 2027-01-02-task_scheduling_concurrent_queues %}) shows how concurrent queues solve those races with mutexes, atomics, ring buffers, and memory ordering. It also explains why cache-line ownership quickly becomes the real performance limit.

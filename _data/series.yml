@@ -72,3 +72,4 @@
   toc: 2026-12-25-task_scheduling_toc
   posts:
     - 2026-12-26-task_scheduling_no_concurrency
+    - 2027-01-02-task_scheduling_concurrent_queues
