@@ -184,20 +184,25 @@ struct mpmc_ring_t
 
             if (diff == 0)
             {
+                // Slot is ready for this lap: try to claim pos.
+                // On CAS failure, pos updates to the latest tail and the loop retries.
                 if (tail.compare_exchange_weak(pos, pos + 1U,
                                                std::memory_order_relaxed))
                 {
                     slot.data = value;
+                    // Publish the item to consumers with seq = pos + 1U.
                     slot.seq.store(pos + 1U, std::memory_order_release);
                     return true;
                 }
             }
             else if (diff < 0)
             {
-                return false; // Full or slot stalled
+                // seq lags behind pos: queue is full, or a consumer stalled on this slot.
+                return false;
             }
             else
             {
+                // Another producer already claimed pos and advanced seq; reload tail.
                 pos = tail.load(std::memory_order_relaxed);
             }
         }
@@ -214,20 +219,25 @@ struct mpmc_ring_t
 
             if (diff == 0)
             {
+                // Slot holds the item for pos: try to claim pos.
+                // On CAS failure, pos updates to the latest head and the loop retries.
                 if (head.compare_exchange_weak(pos, pos + 1U,
                                                std::memory_order_relaxed))
                 {
                     out = slot.data;
+                    // Free the slot for the next lap of producers.
                     slot.seq.store(pos + Capacity, std::memory_order_release);
                     return true;
                 }
             }
             else if (diff < 0)
             {
-                return false; // Empty or slot stalled
+                // seq lags behind pos + 1U: queue is empty, or a producer stalled on this slot.
+                return false;
             }
             else
             {
+                // Another consumer already claimed pos and advanced seq; reload head.
                 pos = head.load(std::memory_order_relaxed);
             }
         }
@@ -340,11 +350,13 @@ struct chase_lev_deque_t
     bool try_push(T item)
     {
         const int64_t b = bottom.load(std::memory_order_relaxed);
+        // Acquire top to check fullness and synchronize slot reuse with thieves.
         const int64_t t = top.load(std::memory_order_acquire);
         if ((b - t) >= static_cast<int64_t>(Capacity))
-            return false; // Full
+            return false; // Full: do not overwrite live slots.
 
         buffer[b & k_mask].store(item, std::memory_order_relaxed);
+        // Make the slot write visible before bottom advances for thieves.
         std::atomic_thread_fence(std::memory_order_release);
         bottom.store(b + 1, std::memory_order_relaxed);
         return true;
@@ -355,11 +367,13 @@ struct chase_lev_deque_t
     {
         const int64_t b = bottom.load(std::memory_order_relaxed) - 1;
         bottom.store(b, std::memory_order_relaxed);
+        // Keep the bottom store ordered before the top load below.
         std::atomic_thread_fence(std::memory_order_seq_cst);
         int64_t t = top.load(std::memory_order_relaxed);
 
         if (t <= b)
         {
+            // At least one item exists; read the newest one (LIFO).
             const T item = buffer[b & k_mask].load(std::memory_order_relaxed);
             if (t == b)
             {
@@ -367,14 +381,17 @@ struct chase_lev_deque_t
                 const bool won = top.compare_exchange_strong(t, t + 1,
                                                              std::memory_order_seq_cst,
                                                              std::memory_order_relaxed);
+                // Restore bottom so the deque reads empty whether we won or lost.
                 bottom.store(b + 1, std::memory_order_relaxed);
                 if (!won)
-                    return false;
+                    return false; // A thief claimed the last item.
             }
+            // If t < b, two or more items existed: no CAS needed.
             out = item;
             return true;
         }
 
+        // Deque was empty (t > b): restore bottom to its original value.
         bottom.store(b + 1, std::memory_order_relaxed);
         return false; // Empty
     }
@@ -383,21 +400,24 @@ struct chase_lev_deque_t
     bool try_steal(T& out)
     {
         int64_t t = top.load(std::memory_order_acquire);
+        // Keep the top load ordered before the bottom load below.
         std::atomic_thread_fence(std::memory_order_seq_cst);
         const int64_t b = bottom.load(std::memory_order_acquire);
 
         if (t < b)
         {
-            // Speculative read: if the CAS below fails, discard the item.
+            // At least one item exists; read the oldest one (FIFO) speculatively.
+            // If the CAS below fails, discard item.
             const T item = buffer[t & k_mask].load(std::memory_order_relaxed);
             if (!top.compare_exchange_strong(t, t + 1,
                                              std::memory_order_seq_cst,
                                              std::memory_order_relaxed))
-                return false; // Lost race
+                return false; // Lost race to another thief or the owner.
             out = item;
             return true;
         }
 
+        // Deque appeared empty (t >= b).
         return false; // Empty
     }
 };
@@ -437,6 +457,5 @@ Every limit in this post shows up directly in the design of [Joblet]({% post_url
 * **Strict FIFO and LIFO force every thread through one endpoint:** Both `head` and `tail` (and `top` on a deque) become hot contention points. Joblet drops both FIFO and LIFO order and tracks ready work with hierarchical **64-bit** bitmasks instead.
 * **Linked queues pay for allocation, ABA, and reclamation:** Joblet uses intrusive, caller-owned `joblet_t` handles with zero heap allocation on the hot path. Its hot path indexes fixed slots with bitmasks rather than pointer-CAS linked lists, and its cold spill path drains with a single `exchange`. That avoids tagged pointers, hazard pointers, and epoch-based reclamation.
 * **One-item steal collapses under 1P:NC handoff:** At **7** consumers on M1 Max, `mpmc_ring_t` (**4.1M**), `chase_lev_deque_t` steal (**4.2M**), and `tbb::concurrent_queue` (**3.9M** ops/s) hit the same floor. Joblet uses bulk steal to move up to **32** items in one RMW. That breaks the consumer convoy.
-* **Plain queues do not give strict priorities:** If a scheduler builds priorities with plain queues, it must keep separate queues for each priority. Joblet encodes priorities directly in per-priority root masks.
 
 Once we know how each queue behaves under contention, the trade-offs of a full scheduler become clear. In the next post, we assemble these components into three real-world designs. They are a single shared queue, per-thread queues with neighbor steal (as in ClickHouse Silk), and work-steal task pools (as in oneTBB).
